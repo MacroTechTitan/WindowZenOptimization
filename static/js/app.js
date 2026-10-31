@@ -3245,23 +3245,49 @@ const App = {
         return t.slice(0, head) + '…' + t.slice(t.length - tail);
     },
 
-    // One row shape everywhere: filename first, in bold, never truncated;
-    // the folder under it, truncated in the middle; full path on hover.
+    // One row shape everywhere: filename first, in bold, never truncated
+    // (long names wrap); the folder under it, truncated in the middle
+    // unless opts.fullPath asks for the whole path; full path on hover.
     _fileRowHtml(f, opts) {
         opts = opts || {};
         const parts = this._pathParts(f.path);
         const name = f.name || parts.name;
         const full = escapeHtml(f.path);
+        const pathText = opts.fullPath ? f.path : this._midTrunc(parts.folder);
+        const pathWrap = opts.fullPath ? 'white-space:normal;word-break:break-all;' : 'white-space:nowrap;';
         return `
             <div style="flex:1;min-width:0;">
-                <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${full}">
+                <div style="font-size:12px;font-weight:600;white-space:normal;overflow-wrap:anywhere;" title="${full}">
                     ${escapeHtml(name)}${opts.chips || ''}
                 </div>
-                <div style="font-size:10px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;margin-top:2px;white-space:nowrap;" title="${full}">
-                    ${escapeHtml(this._midTrunc(parts.folder))}
+                <div style="font-size:10px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;margin-top:2px;${pathWrap}" title="${full}">
+                    ${escapeHtml(pathText)}
                 </div>
                 ${opts.meta ? `<div style="font-size:10px;color:var(--text-muted);margin-top:2px;">${opts.meta}</div>` : ''}
             </div>`;
+    },
+
+    // "Open location": Explorer with the file selected (or its nearest
+    // existing folder). Shared by finder rows and the cleanup summary.
+    async revealPath(path) {
+        try {
+            const res = await fetch('/api/reveal', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path })
+            });
+            const d = await res.json();
+            if (!d.ok) this.showNotification(d.message || 'That location no longer exists', 'warn');
+            else if (d.mode === 'folder') this.showNotification('File is gone — opened its folder instead', 'info');
+        } catch (e) {
+            this.showNotification('Could not open Explorer', 'error');
+        }
+    },
+
+    // Inline button markup; the path rides in a data attribute so no quoting
+    // of Windows paths inside an onclick string is needed.
+    _revealBtnHtml(path, label) {
+        return `<button class="btn btn-outline" style="padding:3px 9px;font-size:10px;white-space:nowrap;"
+            data-path="${escapeHtml(path)}" onclick="App.revealPath(this.dataset.path)">&#x1F4C2; ${escapeHtml(label || 'Open location')}</button>`;
     },
 
     // ── Custom folder picker (shared by all three finders) ────
@@ -3916,12 +3942,25 @@ const App = {
         }
     },
 
+    // Type · modified · accessed, plus the installed product when known.
+    _largefileMeta(f) {
+        const ext = f.extension ? f.extension.replace(/^\./, '').toUpperCase() : '—';
+        const bits = [
+            `<strong>${escapeHtml(ext)}</strong> · ${escapeHtml(this._catLabel(f.category))}`,
+            `Modified ${escapeHtml(f.modified || '—')}`,
+            `Accessed ${escapeHtml(f.accessed || '—')}`,
+        ];
+        if (f.installed_product) bits.push(`Installed as “${escapeHtml(f.installed_product)}”`);
+        return bits.join(' · ');
+    },
+
     renderLargefiles() {
         const rep = this._largefilesReport;
         if (!rep) return;
         const filter = document.getElementById('largefiles-category')?.value || '';
         let files = rep.files || [];
         if (filter === '__old') files = files.filter(f => f.old_installer);
+        else if (filter === '__installed') files = files.filter(f => f.installed_product);
         else if (filter) files = files.filter(f => f.category === filter);
 
         const summary = document.getElementById('largefiles-summary');
@@ -3945,21 +3984,31 @@ const App = {
                         <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">SUPERSEDED INSTALLERS</div>
                         <div style="font-size:22px;font-weight:600;color:var(--accent-yellow);">${rep.old_installers || 0}</div>
                     </div>
+                    <div>
+                        <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">ALREADY-INSTALLED INSTALLERS</div>
+                        <div style="font-size:22px;font-weight:600;color:var(--accent-green);">${rep.installed_installers || 0}</div>
+                    </div>
                 </div>
                 <div>${cats}</div>
                 ${rep.truncated ? `<div style="font-size:10px;color:var(--accent-yellow);margin-top:8px;font-family:'JetBrains Mono',monospace;">Showing the largest ${rep.shown} of ${rep.found} matches.</div>` : ''}
                 ${(rep.skipped_roots || []).length ? `<div style="font-size:10px;color:var(--accent-yellow);margin-top:6px;font-family:'JetBrains Mono',monospace;">${rep.skipped_roots.length} root(s) skipped by safety rules.</div>` : ''}
             </div>`;
 
+        const chip = (text, bg, color) => `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:4px;background:${bg};color:${color};margin-left:6px;white-space:nowrap;">${text}</span>`;
         const rows = files.map(f => `
-            <div style="display:flex;gap:12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--border-color);">
-                <input type="checkbox" class="largefiles-file" value="${escapeHtml(f.path)}" ${f.cloud_synced ? 'disabled' : ''}>
+            <div style="display:flex;gap:12px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid var(--border-color);">
+                <input type="checkbox" class="largefiles-file" value="${escapeHtml(f.path)}" ${f.cloud_synced ? 'disabled' : ''} style="margin-top:3px;">
                 ${this._fileRowHtml(f, {
-                    chips: (f.old_installer ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(245,158,11,0.14);color:var(--accent-yellow);margin-left:6px;">OLD INSTALLER → v${escapeHtml(f.superseded_by)}</span>` : '')
-                         + (f.cloud_synced ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(239,68,68,0.14);color:var(--accent-red);margin-left:6px;">☁ CLOUD-SYNCED</span>` : ''),
-                    meta: `${escapeHtml(this._catLabel(f.category))} · ${escapeHtml(f.modified)}`
+                    fullPath: true,
+                    chips: (f.installed_product ? chip(`&#x2713; INSTALLED — safe to delete, re-downloadable`, 'rgba(16,185,129,0.14)', 'var(--accent-green)') : '')
+                         + (f.old_installer ? chip(`OLD INSTALLER → v${escapeHtml(f.superseded_by)}`, 'rgba(245,158,11,0.14)', 'var(--accent-yellow)') : '')
+                         + (f.cloud_synced ? chip('☁ CLOUD-SYNCED', 'rgba(239,68,68,0.14)', 'var(--accent-red)') : ''),
+                    meta: this._largefileMeta(f)
                 })}
-                <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent-cyan);white-space:nowrap;">${escapeHtml(f.size_fmt)}</div>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent-cyan);white-space:nowrap;">${escapeHtml(f.size_fmt)}</div>
+                    ${this._revealBtnHtml(f.path)}
+                </div>
             </div>`).join('');
 
         document.getElementById('largefiles-list').innerHTML = rows ||
@@ -3974,7 +4023,7 @@ const App = {
 
         const rep = this._largefilesReport || { files: [] };
         const items = (rep.files || []).filter(f => files.includes(f.path))
-            .map(f => ({ ...f, meta: `${escapeHtml(this._catLabel(f.category))} · ${escapeHtml(f.modified)}` }));
+            .map(f => ({ ...f, meta: this._largefileMeta(f) }));
 
         this.openReview({
             title: 'Review — large files to delete',

@@ -6,13 +6,14 @@ superseded installers. This module never deletes; routes/largefiles.py owns
 the separate, per-file deletion action.
 """
 import os
-import re
 import threading
 from datetime import datetime
 
 from core.state import IS_WINDOWS
 from core.util import log_activity, format_bytes
 from core.safety import is_excluded_path, is_cloud_sync_path
+# One installer implementation, shared with the clutter finders.
+from scanners.installers import flag_old_installers, flag_installed
 
 DEFAULT_THRESHOLD_MB = 500
 MAX_RESULTS = 500
@@ -62,62 +63,6 @@ def suggested_roots():
     return out
 
 
-# ─── Superseded-installer heuristic ────────────────────────────
-_VERSION_RE = re.compile(r"[._-]?v?(\d+(?:[._]\d+){1,3})")
-_INSTALLER_EXTS = {".exe", ".msi", ".msix", ".appx"}
-
-
-def _version_tuple(text):
-    m = _VERSION_RE.search(text)
-    if not m:
-        return None
-    parts = re.split(r"[._]", m.group(1))
-    try:
-        return tuple(int(p) for p in parts)
-    except ValueError:
-        return None
-
-
-def _product_key(filename):
-    """Strip version/date/build noise so two builds of one product collide."""
-    stem = os.path.splitext(filename)[0].lower()
-    stem = _VERSION_RE.sub(" ", stem)
-    stem = re.sub(r"\b(x64|x86|win64|win32|amd64|arm64|setup|installer|"
-                  r"full|offline|online|latest|final|release)\b", " ", stem)
-    stem = re.sub(r"[^a-z]+", " ", stem)
-    return " ".join(stem.split())
-
-
-def flag_old_installers(files):
-    """Mark installers that have a newer same-product file alongside them.
-
-    Heuristic and advisory only — nothing is auto-selected for deletion.
-    """
-    groups = {}
-    for f in files:
-        if os.path.splitext(f["name"])[1].lower() not in _INSTALLER_EXTS:
-            continue
-        version = _version_tuple(f["name"])
-        if version is None:
-            continue
-        key = _product_key(f["name"])
-        if not key:
-            continue
-        groups.setdefault((key, os.path.dirname(f["path"]).lower()), []).append((version, f))
-
-    flagged = 0
-    for (key, _folder), members in groups.items():
-        if len(members) < 2:
-            continue
-        newest = max(v for v, _ in members)
-        for version, f in members:
-            if version < newest:
-                f["old_installer"] = True
-                f["superseded_by"] = ".".join(str(n) for n in newest)
-                flagged += 1
-    return flagged
-
-
 # ─── Scan ──────────────────────────────────────────────────────
 largefiles_results = {
     "status": "idle",
@@ -127,6 +72,7 @@ largefiles_results = {
     "total_bytes": 0,
     "by_category": {},
     "old_installers": 0,
+    "installed_installers": 0,
     "skipped_roots": [],
     "last_scan": None,
     "truncated": False,
@@ -192,15 +138,26 @@ def scan_large_files(roots, threshold_mb=DEFAULT_THRESHOLD_MB):
                     "size_fmt": format_bytes(st.st_size),
                     "category": categorize(fname),
                     "folder": dirpath,
+                    "extension": os.path.splitext(fname)[1].lower(),
                     "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+                    # NTFS only updates last-access lazily (and not at all
+                    # when disabled by policy), so this is approximate.
+                    "accessed": datetime.fromtimestamp(st.st_atime).strftime("%Y-%m-%d %H:%M"),
                     "cloud_synced": synced,
                     "cloud_root": cloud_root if synced else "",
                     "old_installer": False,
                     "superseded_by": "",
+                    "installed_product": "",
+                    "installed_note": "",
                 })
 
     found.sort(key=lambda f: f["size"], reverse=True)
     old_count = flag_old_installers(found)
+    try:
+        installed_count = flag_installed(found)
+    except Exception as e:      # registry trouble must not sink the report
+        installed_count = 0
+        log_activity(f"Large File Finder: installed-product check skipped: {e}", "WARN")
 
     by_category = {}
     for f in found:
@@ -223,6 +180,7 @@ def scan_large_files(roots, threshold_mb=DEFAULT_THRESHOLD_MB):
             "total_fmt": format_bytes(total),
             "by_category": by_category,
             "old_installers": old_count,
+            "installed_installers": installed_count,
             "skipped_roots": skipped,
             "last_scan": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "truncated": truncated,

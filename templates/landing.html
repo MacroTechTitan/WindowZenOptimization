@@ -1467,11 +1467,11 @@
 
     <nav class="nav-landing">
         <a href="/" class="nav-logo">
-            <!-- The square branding PNG is mostly flat #0a1018 padding, with the
-                 wordmark at y 85-151 and a clipped text fragment at y 171-176.
-                 object-fit crops to the wordmark and leaves the fragment out; the
-                 radius makes the remaining dark inset read as a badge. -->
-            <img src="/static/branding/mtt-logo-256.png" srcset="/static/branding/mtt-logo-256.png 1x, /static/branding/mtt-logo-512.png 2x" alt="MTT" style="height: 36px; width: 126px; flex: none; object-fit: cover; object-position: 50% 45%; border-radius: 6px; margin-right: 4px; vertical-align: middle;">
+            <!-- Clean wordmark asset (transparent, no stray text fragment), shown
+                 whole at its own aspect ratio. The square branding PNGs carry a
+                 clipped fragment under the wordmark, so they are not cropped here
+                 any more: no crop can leak it at any size. -->
+            <img src="/static/images/mtt-logo.png" alt="MTT — Macro Tech Titan" class="mtt-wordmark" style="height: 36px; width: auto; flex: none; margin-right: 4px; vertical-align: middle;">
             <span class="nav-logo-text">Infinite Optimizer</span>
         </a>
         <div class="nav-links">

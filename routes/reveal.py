@@ -60,10 +60,3 @@ def api_reveal():
     return jsonify({"ok": True, "mode": mode, "target": target,
                     "preview": not IS_WINDOWS})
 
-
-@bp.route("/api/reveal/exists", methods=["POST"])
-def api_reveal_exists():
-    """Which of the given paths still exist (for showing "Open location")."""
-    data = request.get_json(silent=True) or {}
-    paths = [str(p) for p in (data.get("paths") or [])][:2000]
-    return jsonify({"exists": {p: os.path.exists(p) for p in paths}})

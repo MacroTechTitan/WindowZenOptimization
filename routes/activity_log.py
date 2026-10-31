@@ -4,6 +4,7 @@ Read-only: these routes report what the destructive features already did.
 Nothing here deletes, and nothing here can start an operation.
 """
 import json
+import os
 
 from flask import Blueprint, jsonify, request, Response
 
@@ -25,10 +26,31 @@ def api_activity_log_recent():
         limit = 10
     include_items = request.args.get("items") in ("1", "true", "yes")
     operations = activity_log.recent(limit=limit, include_items=include_items)
+    # ?check=1: mark which recorded paths are still on disk, so the summary
+    # only offers "Open location" where there is something to open.
+    if include_items and request.args.get("check") in ("1", "true", "yes"):
+        _annotate_existence(operations)
     return jsonify({
         "operations": operations,
         "count": len(operations),
     })
+
+
+def _annotate_existence(operations):
+    """Add ``exists`` / ``folder_exists`` to every item, skipped and error row.
+
+    Works on the copies ``activity_log.recent`` returns, never the live log.
+    """
+    for op in operations:
+        for sec in op.get("sections", []):
+            for row in (sec.get("items", []) + sec.get("skipped", [])
+                        + sec.get("errors", [])):
+                path = row.get("path") or ""
+                if not path or path.startswith("("):     # "(batch)" pseudo-paths
+                    row["exists"] = row["folder_exists"] = False
+                    continue
+                row["exists"] = os.path.exists(path)
+                row["folder_exists"] = os.path.isdir(os.path.dirname(path))
 
 
 @bp.route("/api/activity-log/download")

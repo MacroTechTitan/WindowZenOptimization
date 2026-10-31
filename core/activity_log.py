@@ -26,7 +26,8 @@ Shape of one operation::
           "count": 1000, "bytes": 3221225472,
           "permanent": False,
           "note": "",
-          "items": [{"path": ..., "bytes": ..., "action": "recycled"}],
+          "items": [{"path": ..., "bytes": ..., "action": "recycled",
+                     "destination": "Recycle Bin"}],
           "items_truncated": 0,
           "skipped": [{"path": ..., "reason": ...}],
           "errors":  [{"path": ..., "error":  ...}],
@@ -61,7 +62,25 @@ OPERATION_LABELS = {
     "duplicates": "Duplicate removal",
     "large_files": "Large-file deletion",
     "zero_length": "Zero-length file removal",
+    "system_clean": "System clean",
+    "broken_shortcuts": "Broken-shortcut removal",
+    "empty_folders": "Empty-folder removal",
+    "file_organizer": "File Organizer removal",
+    "legacy_large_files": "Large-file removal",
+    "browser_cache": "Browser cache clear",
+    "hibernation": "Hibernation disabled",
 }
+
+# Where an item went, by the action the deleter reported.
+DESTINATIONS = {
+    "recycled": "Recycle Bin",
+    "permanent": "Permanently deleted",
+    "deleted": "Permanently deleted",
+}
+
+
+def destination_for(action):
+    return DESTINATIONS.get(action, action or "")
 
 _lock = threading.Lock()
 _operations = []      # oldest first
@@ -163,8 +182,41 @@ def make_items(paths, sizes=None, action="recycled"):
     is recorded as 0 rather than guessed.
     """
     sizes = sizes or {}
-    return [{"path": p, "bytes": int(sizes.get(p, 0) or 0), "action": action}
+    return [{"path": p, "bytes": int(sizes.get(p, 0) or 0), "action": action,
+             "destination": destination_for(action)}
             for p in (paths or [])]
+
+
+@_never_raises()
+def record_batch(operation, result, restore_point=None, sizes=None, skipped=None,
+                 section_label=None, message=None, label=None):
+    """One-call record of a finished send_to_recycle_bin batch.
+
+    For the simpler destructive routes that have no per-target sections:
+    opens the entry, records the restore point, adds one section from the
+    ``send_to_recycle_bin`` result and closes it. Returns the entry.
+    """
+    op = start(operation, label)
+    if restore_point is not None:
+        set_restore_point(op, restore_point)
+    permanent = bool(result.get("permanent"))
+    recycled = list(result.get("recycled") or [])
+    if sizes is None:
+        # Single-item batches can attribute the total exactly; otherwise
+        # per-item bytes are unknown and recorded as 0, never guessed.
+        sizes = {recycled[0]: result.get("bytes", 0)} if len(recycled) == 1 else {}
+    add_section(op, section_label or (op or {}).get("label", operation),
+                count=len(recycled), bytes_freed=result.get("bytes", 0),
+                items=make_items(recycled, sizes, "permanent" if permanent else "recycled"),
+                skipped=skipped if skipped is not None else result.get("blocked"),
+                errors=result.get("errors"), permanent=permanent,
+                note=result.get("message", ""))
+    status = "completed" if recycled or not result.get("errors") else "failed"
+    finish(op, status=status, message=message or (
+        f"{len(recycled)} item(s) "
+        f"{'permanently deleted' if permanent else 'moved to the Recycle Bin'} — "
+        f"{format_bytes(int(result.get('bytes', 0) or 0))} reclaimed."))
+    return op
 
 
 @_never_raises()
@@ -281,7 +333,7 @@ def to_text(entries):
             if s.get("note"):
                 lines.append(f"   {s['note']}")
             for item in s.get("items", []):
-                lines.append(f"   [{item.get('action', '')}] "
+                lines.append(f"   [{item.get('destination') or destination_for(item.get('action'))}] "
                              f"{format_bytes(item.get('bytes', 0)):>10}  "
                              f"{item.get('path', '')}")
             if s.get("items_truncated"):

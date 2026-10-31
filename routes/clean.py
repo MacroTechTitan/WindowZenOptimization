@@ -20,6 +20,7 @@ from core.state import (
 )
 from core.util import log_activity, log_undo, format_bytes
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
+from core import activity_log
 from core.startup import StartupToggleError, set_startup_enabled
 from core.config import settings, save_settings
 from cleaners.targets import get_active_targets
@@ -500,10 +501,18 @@ def api_delete_shortcuts():
         payload["blocked"] = blocked
         return jsonify(payload), 409
 
+    sizes = {}
+    for p in allowed:
+        try:
+            sizes[p] = os.path.getsize(p)
+        except (OSError, PermissionError):
+            sizes[p] = 0
     result = send_to_recycle_bin(
         allowed, allow_permanent=bool(data.get("allow_permanent", False)),
         total_bytes=total)
     result["blocked"].extend(blocked)
+    op = activity_log.record_batch("broken_shortcuts", result,
+                                   restore_point=payload["restore_point"], sizes=sizes)
     if result["recycled"]:
         log_undo("recycle", f"Removed {len(result['recycled'])} broken shortcut(s)",
                  {"count": len(result["recycled"]), "bytes": result["bytes"],
@@ -516,6 +525,7 @@ def api_delete_shortcuts():
         "permanent": result["permanent"],
         "message": result["message"],
         "restore_point": payload["restore_point"],
+        "log_id": (op or {}).get("id", ""),
     })
 
 
@@ -610,6 +620,8 @@ def api_delete_empty_folders():
 
     result = send_to_recycle_bin(allowed, total_bytes=0)
     result["blocked"].extend(blocked)
+    op = activity_log.record_batch("empty_folders", result,
+                                   restore_point=payload["restore_point"], sizes={})
     if result["recycled"]:
         log_undo("recycle", f"Removed {len(result['recycled'])} empty folder(s)",
                  {"count": len(result["recycled"]), "bytes": 0,
@@ -621,6 +633,7 @@ def api_delete_empty_folders():
         "blocked": result["blocked"],
         "message": result["message"],
         "restore_point": payload["restore_point"],
+        "log_id": (op or {}).get("id", ""),
     })
 
 

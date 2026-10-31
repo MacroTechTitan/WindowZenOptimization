@@ -21,6 +21,7 @@ from flask import Blueprint, jsonify, request
 from core.state import IS_WINDOWS
 from core.util import log_activity, log_undo, format_bytes
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
+from core import activity_log
 from scanners.deepclean import browser_cache_dirs
 from scanners.network import (
     DNS_PRESETS, run_cmd, list_adapters, dns_per_adapter, mtu_per_adapter,
@@ -380,6 +381,9 @@ def api_network_browser_cache():
         allowed, allow_permanent=bool(data.get("allow_permanent", False)),
         total_bytes=total)
     result["blocked"].extend(blocked)
+    dir_sizes = {c["path"]: c["bytes"] for r in report for c in r["cache_dirs"]}
+    op = activity_log.record_batch("browser_cache", result,
+                                   restore_point=payload["restore_point"], sizes=dir_sizes)
     if result["recycled"]:
         log_undo("recycle", f"Cleared browser cache for {', '.join(wanted)}",
                  {"count": len(result["recycled"]), "bytes": result["bytes"],
@@ -397,4 +401,5 @@ def api_network_browser_cache():
         "message": result["message"] or "Cache directories moved to the Recycle Bin. "
                                         "Cookies, history and passwords were not touched.",
         "restore_point": payload["restore_point"],
+        "log_id": (op or {}).get("id", ""),
     })

@@ -20,6 +20,7 @@ from core.state import (
 )
 from core.util import log_activity, log_undo, format_bytes
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
+from core import activity_log
 from scanners.files import run_file_organizer_scan
 
 bp = Blueprint("files", __name__)
@@ -57,12 +58,13 @@ def api_file_organizer_delete():
         return jsonify({"status": "blocked", "blocked": blocked,
                         "message": "Every selected file is protected by the safety rules."}), 400
 
-    total = 0
+    sizes = {}
     for fp in allowed:
         try:
-            total += os.path.getsize(fp)
+            sizes[fp] = os.path.getsize(fp)
         except (OSError, PermissionError):
-            pass
+            sizes[fp] = 0
+    total = sum(sizes.values())
 
     # Restore point once, before the batch — never per file.
     ok, payload = guard_batch(
@@ -76,6 +78,8 @@ def api_file_organizer_delete():
         allowed, allow_permanent=bool(data.get("allow_permanent", False)),
         total_bytes=total)
     result["blocked"].extend(blocked)
+    op = activity_log.record_batch("file_organizer", result,
+                                   restore_point=payload["restore_point"], sizes=sizes)
 
     removed = set(result["recycled"])
     if removed:
@@ -99,6 +103,7 @@ def api_file_organizer_delete():
         "errors": result["errors"],
         "message": result["message"],
         "restore_point": payload["restore_point"],
+        "log_id": (op or {}).get("id", ""),
     })
 
 
@@ -140,12 +145,13 @@ def api_large_files_delete():
         return jsonify({"status": "blocked", "blocked": blocked,
                         "message": "Every selected file is protected by the safety rules."}), 400
 
-    total = 0
+    sizes = {}
     for fp in allowed:
         try:
-            total += os.path.getsize(fp)
+            sizes[fp] = os.path.getsize(fp)
         except (OSError, PermissionError):
-            pass
+            sizes[fp] = 0
+    total = sum(sizes.values())
 
     # Restore point once, before the batch — never per file.
     ok, payload = guard_batch(
@@ -159,6 +165,8 @@ def api_large_files_delete():
         allowed, allow_permanent=bool(data.get("allow_permanent", False)),
         total_bytes=total)
     result["blocked"].extend(blocked)
+    op = activity_log.record_batch("legacy_large_files", result,
+                                   restore_point=payload["restore_point"], sizes=sizes)
 
     removed = set(result["recycled"])
     if removed:
@@ -179,6 +187,7 @@ def api_large_files_delete():
         "errors": result["errors"],
         "message": result["message"],
         "restore_point": payload["restore_point"],
+        "log_id": (op or {}).get("id", ""),
     })
 
 

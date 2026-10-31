@@ -643,6 +643,7 @@ const App = {
                 clearInterval(check);
                 this.refreshScanResults();
                 this.refreshCleanStatus();
+                this.showCleanupResult('clean-status-text');
                 if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F9F9; Clean Now'; }
             }, 15000);
         } catch(e) {
@@ -1199,6 +1200,7 @@ const App = {
             });
             this.showNotification(`${paths.length} file(s) deleted`);
             this.refreshFileOrganizer();
+            this.showCleanupResult('file-organizer-results');
         } catch(e) {
             this.showNotification('Failed to delete files', 'error');
         }
@@ -1678,6 +1680,7 @@ const App = {
             });
             this.showNotification(dryRun ? '[DRY RUN] File would be deleted' : 'File deleted', 'success');
             this.refreshLargeFiles();
+            if (!dryRun) this.showCleanupResult('large-files-results');
         } catch(e) { this.showNotification('Delete failed', 'error'); }
     },
 
@@ -2143,6 +2146,7 @@ const App = {
         }).then(r => r.json());
         this.showNotification(res.deleted?.length ? 'Shortcut deleted' : 'Delete failed', res.deleted?.length ? 'success' : 'error');
         this.scanBrokenShortcuts();
+        if (res.log_id) this.showCleanupResult('broken-shortcuts-results');
     },
 
     async _deleteSelectedShortcuts() {
@@ -2156,6 +2160,7 @@ const App = {
         }).then(r => r.json());
         this.showNotification(`Deleted ${res.deleted?.length || 0} shortcut(s)`, 'success');
         this.scanBrokenShortcuts();
+        if (res.log_id) this.showCleanupResult('broken-shortcuts-results');
     },
 
     // ══════════════════════════════════════════════════════════════
@@ -2199,6 +2204,7 @@ const App = {
         }).then(r => r.json());
         this.showNotification(res.deleted?.length ? 'Folder removed' : (res.errors?.[0]?.error || 'Remove failed'), res.deleted?.length ? 'success' : 'error');
         this.scanEmptyFolders();
+        if (res.log_id) this.showCleanupResult('empty-folders-results');
     },
 
     async _deleteSelectedEmptyFolders() {
@@ -2212,6 +2218,7 @@ const App = {
         }).then(r => r.json());
         this.showNotification(`Removed ${res.deleted?.length || 0} folder(s)`, 'success');
         this.scanEmptyFolders();
+        if (res.log_id) this.showCleanupResult('empty-folders-results');
     },
 
     // ══════════════════════════════════════════════════════════════
@@ -3123,6 +3130,7 @@ const App = {
                 </div>`;
                 this.showNotification(`Browser cache cleared — ${d.bytes_fmt}`, 'success');
                 this.refreshLogs();
+                this.showCleanupResult('net-browser-result');
             }
         } catch (e) {
             el.innerHTML = `<div style="color:var(--accent-red);font-size:12px;">Request failed.</div>`;
@@ -3349,7 +3357,7 @@ const App = {
 
     async activityLogLatest() {
         try {
-            const d = await (await fetch('/api/activity-log/recent?limit=1')).json();
+            const d = await (await fetch('/api/activity-log/recent?limit=1&items=1&check=1')).json();
             return (d.operations || [])[0] || null;
         } catch (e) {
             return null;
@@ -3376,6 +3384,50 @@ const App = {
             </div>`;
     },
 
+    // Per-file rows of one section: path, size, where it went, and an
+    // "Open location" button when the path (or its folder) still exists.
+    // Long sections are capped on screen; the downloaded log has them all.
+    _activityItemsHtml(s) {
+        const SHOW = 200;
+        const items = s.items || [];
+        const extra = [
+            ...(s.skipped || []).map(x => ({ ...x, _kind: 'skipped', _why: x.reason })),
+            ...(s.errors || []).filter(x => x.path && !String(x.path).startsWith('('))
+                               .map(x => ({ ...x, _kind: 'error', _why: x.error })),
+        ];
+        if (!items.length && !extra.length) return '';
+        const dest = it => it.destination
+            || (it.action === 'recycled' ? 'Recycle Bin' : (it.action ? 'Permanently deleted' : ''));
+        const openBtn = it => it.exists ? this._revealBtnHtml(it.path)
+            : (it.folder_exists ? this._revealBtnHtml(it.path, 'Open folder') : '');
+        const row = (it, right) => `
+            <div style="display:flex;gap:10px;align-items:center;padding:5px 12px 5px 22px;border-top:1px solid var(--border-color,#2a3042);">
+                <div style="flex:1;min-width:0;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-secondary);word-break:break-all;">${escapeHtml(it.path || '')}</div>
+                ${right}
+                ${openBtn(it)}
+            </div>`;
+        const itemRows = items.slice(0, SHOW).map(it => row(it, `
+                <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent-cyan);white-space:nowrap;">${it.bytes ? escapeHtml(this._fmtBytes(it.bytes)) : '—'}</div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:9px;white-space:nowrap;color:${it.action === 'recycled' ? 'var(--accent-green)' : 'var(--accent-red)'};">${it.action === 'recycled' ? '♻ ' : ''}${escapeHtml(dest(it))}</div>`)).join('');
+        const extraRows = extra.slice(0, SHOW).map(it => row(it, `
+                <div style="font-family:'JetBrains Mono',monospace;font-size:9px;max-width:40%;color:${it._kind === 'error' ? 'var(--accent-red)' : 'var(--accent-yellow)'};">${it._kind === 'error' ? 'ERROR' : 'KEPT'} — ${escapeHtml(it._why || '')}</div>`)).join('');
+        const hidden = Math.max(0, items.length - SHOW) + (s.items_truncated || 0);
+        return `
+            <details style="border-top:1px solid var(--border-color,#2a3042);">
+                <summary style="cursor:pointer;padding:6px 12px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">
+                    Per-file detail — ${items.length + (s.items_truncated || 0)} removed${extra.length ? `, ${extra.length} kept/failed` : ''}
+                </summary>
+                ${itemRows}${extraRows}
+                ${hidden ? `<div style="padding:5px 22px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">… ${hidden} more not shown — download the log for the full list.</div>` : ''}
+            </details>`;
+    },
+
+    // Where a section's items went, for the section header row.
+    _sectionDestination(s) {
+        if (!s.count) return '';
+        return s.permanent ? 'Permanently deleted' : 'Recycle Bin';
+    },
+
     // The post-operation summary: what was removed, per target, with totals,
     // restore-point status and when it happened.
     activitySummaryHtml(op) {
@@ -3400,9 +3452,10 @@ const App = {
                 </div>
                 <div style="text-align:right;white-space:nowrap;">
                     <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent-green);">${escapeHtml(s.bytes_fmt || '0 B')}</div>
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${s.count || 0} item(s)</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${s.count || 0} item(s)${this._sectionDestination(s) ? ' → ' + escapeHtml(this._sectionDestination(s)) : ''}</div>
                 </div>
-            </div>`;
+            </div>
+            ${this._activityItemsHtml(s)}`;
         }).join('');
 
         return `
@@ -3430,6 +3483,23 @@ const App = {
                 </div>
                 ${rows}
             </div>`;
+    },
+
+    // Show the summary right after ``anchorId``, creating the host once.
+    // Lets every destructive action, including the older cleaner pages,
+    // reuse the same panel instead of only a toast.
+    async showCleanupResult(anchorId) {
+        const anchor = document.getElementById(anchorId);
+        if (!anchor) return;
+        const hostId = `${anchorId}-activity`;
+        let host = document.getElementById(hostId);
+        if (!host) {
+            host = document.createElement('div');
+            host.id = hostId;
+            host.style.cssText = 'display:none;margin-top:12px;';
+            anchor.insertAdjacentElement('afterend', host);
+        }
+        await this.renderActivitySummary(hostId);
     },
 
     // Fills a container with the summary of the operation that just ran.

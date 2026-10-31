@@ -7,6 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from core.state import scan_results, cleaning_status, scheduler
 from core.config import settings
 from core.util import log_activity, format_bytes
+from core import activity_log
 from cleaners.targets import get_active_targets, scan_target, clean_target
 from scanners.registry import scan_registry
 
@@ -63,6 +64,10 @@ def run_system_clean():
         return
 
     log_activity(f"Starting cleanup of {total_steps} categories...", "TASK")
+    # Record-only: the clean below is unchanged whether or not logging works.
+    # These are allowlisted temp/cache targets, deleted permanently (not
+    # recycled) by cleaners.targets.permanent_delete; no restore point.
+    op = activity_log.start("system_clean")
 
     for i, (key, target) in enumerate(enabled_targets.items()):
         cleaning_status["current_task"] = f"Cleaning {target['label']}..."
@@ -72,6 +77,13 @@ def run_system_clean():
         cleaning_status["items_cleaned"] += count
         cleaning_status["space_freed"] += size
         cleaning_status["progress"] = int(((i + 1) / total_steps) * 100)
+        activity_log.add_section(
+            op, target["label"], key=key, count=count, bytes_freed=size,
+            permanent=target.get("special") != "recycle_bin",
+            note=("Temporary/cache files — permanently deleted from an "
+                  "allowlisted system location; per-file paths are not listed."
+                  if target.get("special") != "recycle_bin" else
+                  "Recycle Bin emptied."))
 
         if count > 0 or size > 0:
             log_activity(f"  Removed {count} files ({format_bytes(size)})", "SUCCESS")
@@ -83,6 +95,9 @@ def run_system_clean():
         f"freed {format_bytes(cleaning_status['space_freed'])}",
         "SUCCESS"
     )
+    activity_log.finish(
+        op, message=f"Removed {cleaning_status['items_cleaned']} file(s) — "
+                    f"{format_bytes(cleaning_status['space_freed'])} freed.")
     cleaning_status["is_running"] = False
     cleaning_status["current_task"] = "Complete"
 

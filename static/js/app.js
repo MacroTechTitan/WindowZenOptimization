@@ -4386,6 +4386,7 @@ const App = {
                         ${!t.default_on && !t.report_only ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(156,163,175,0.15);color:var(--text-muted);">OPT-IN</span>` : ''}
                         ${t.permanent ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(239,68,68,0.15);color:var(--accent-red);">PERMANENT — NOT RECYCLED</span>` : ''}
                         ${t.mode === 'command' ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(6,182,212,0.15);color:var(--accent-cyan);">RUNS A COMMAND</span>` : ''}
+                        ${t.mode === 'cleanmgr' ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(6,182,212,0.15);color:var(--accent-cyan);">WINDOWS DISK CLEANUP</span>` : ''}
                     </div>
                     <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;line-height:1.6;">${escapeHtml(t.description)}</div>
                     ${t.note ? `<div style="font-size:10px;color:var(--text-muted);margin-top:4px;font-family:'JetBrains Mono',monospace;">${escapeHtml(t.note)}</div>` : ''}

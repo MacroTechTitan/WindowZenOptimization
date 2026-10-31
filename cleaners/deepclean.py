@@ -24,6 +24,12 @@ Three modes do NOT delete files and so are not gated that way:
     for it and cannot make it undoable.
   * "command" runs a declared subprocess — ipconfig /flushdns, wsreset.exe.
     The tool owns whatever it clears; this module removes nothing itself.
+  * "cleanmgr" drives Windows' own Disk Cleanup handler for the target
+    (e.g. "Update Cleanup"): StateFlags<N>=2 is set on that handler ONLY,
+    ``cleanmgr /sagerun:<N>`` runs elevated, and the flag is removed again.
+    Stale flags from an interrupted earlier run are cleared from every
+    handler first, so a sagerun can never clean more than was selected.
+    Bytes are the free-space change on the system drive.
 
 One mode deletes permanently, and which deleter a target uses is a property
 of the TARGET, not of the caller:
@@ -57,7 +63,15 @@ from core import activity_log
 from core.state import IS_WINDOWS, _WIN_NO_WINDOW
 from core.util import log_activity, log_undo, format_bytes
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
-from scanners.deepclean import DEEPCLEAN_TARGETS, recycle_bin_size
+from scanners.deepclean import (
+    DEEPCLEAN_TARGETS, recycle_bin_size, VOLUME_CACHES_KEY, SAGERUN_ID,
+    cleanmgr_handler_present,
+)
+
+try:
+    import winreg
+except ImportError:      # non-Windows dev box
+    winreg = None
 
 _lock = threading.Lock()
 
@@ -312,6 +326,101 @@ def _run_command(target):
     return entry
 
 
+# ─── Windows Disk Cleanup handlers ─────────────────────────────
+def _stateflags_name():
+    return f"StateFlags{SAGERUN_ID:04d}"
+
+
+def _clear_stateflags():
+    """Remove our StateFlags value from EVERY handler. Returns count removed.
+
+    Run before and after each sagerun: if an earlier run died between
+    setting and clearing, a leftover flag would make the next sagerun clean
+    a category the user never selected.
+    """
+    if winreg is None:
+        return 0
+    removed = 0
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, VOLUME_CACHES_KEY) as root:
+            for i in range(winreg.QueryInfoKey(root)[0]):
+                name = winreg.EnumKey(root, i)
+                try:
+                    with winreg.OpenKey(root, name, 0,
+                                        winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as sub:
+                        winreg.DeleteValue(sub, _stateflags_name())
+                        removed += 1
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return removed
+
+
+def _set_stateflag(handler):
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, VOLUME_CACHES_KEY + "\\" + handler,
+                        0, winreg.KEY_SET_VALUE) as sub:
+        winreg.SetValueEx(sub, _stateflags_name(), 0, winreg.REG_DWORD, 2)
+
+
+def _system_free_bytes():
+    try:
+        return shutil.disk_usage(os.environ.get("SystemDrive", "C:") + os.sep).free
+    except OSError:
+        return 0
+
+
+def _run_cleanmgr(target):
+    """Run Windows' Disk Cleanup for exactly this target's handler(s)."""
+    entry = {"bytes": 0, "count": 0, "note": "", "output": ""}
+    handlers = [h for h in target.get("handlers", []) if cleanmgr_handler_present(h)]
+    if not IS_WINDOWS or winreg is None:
+        entry["note"] = "Preview mode — Disk Cleanup not run."
+        return entry
+    if not handlers:
+        entry["note"] = "This Windows build has no matching Disk Cleanup handler."
+        return entry
+
+    _clear_stateflags()
+    try:
+        for h in handlers:
+            _set_stateflag(h)
+    except PermissionError:
+        _clear_stateflags()
+        entry["note"] = "Administrator required to run Windows Disk Cleanup handlers."
+        log_activity(f"Deep Clean: {target['label']} — needs Administrator", "WARN")
+        return entry
+    except OSError as e:
+        _clear_stateflags()
+        entry["note"] = f"Could not prepare Disk Cleanup: {e}"
+        return entry
+
+    before = _system_free_bytes()
+    log_activity(f"Deep Clean: running cleanmgr /sagerun:{SAGERUN_ID} for "
+                 f"{', '.join(handlers)}", "TASK")
+    try:
+        proc = subprocess.run(["cleanmgr.exe", f"/sagerun:{SAGERUN_ID}"],
+                              capture_output=True, text=True, timeout=3600,
+                              creationflags=_WIN_NO_WINDOW)
+        entry["output"] = ((proc.stdout or "") + (proc.stderr or ""))[-2000:]
+        after = _system_free_bytes()
+        entry["bytes"] = max(0, after - before) if before and after else 0
+        entry["note"] = (f"Windows Disk Cleanup ({', '.join(handlers)}) completed. "
+                         f"Freed space is the system-drive change during the run, so "
+                         f"other disk activity can skew it slightly.")
+        log_activity(f"Deep Clean: {target['label']} — about "
+                     f"{format_bytes(entry['bytes'])} freed by Disk Cleanup", "SUCCESS")
+    except subprocess.TimeoutExpired:
+        entry["note"] = "Disk Cleanup timed out after 60 minutes."
+        log_activity("Deep Clean: cleanmgr timed out", "ERROR")
+    except Exception as e:
+        entry["note"] = f"Disk Cleanup failed: {e}"
+        log_activity(f"Deep Clean: cleanmgr failed: {e}", "ERROR")
+    finally:
+        _clear_stateflags()
+    return entry
+
+
 def _apply_system_permanent(key, target, entry, log_items=None):
     """Allowlist-guarded permanent delete for system-only targets.
 
@@ -466,6 +575,20 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
             activity_log.add_section(op, target["label"], key=key,
                                      count=r["count"], bytes_freed=r["bytes"],
                                      note=r["note"])
+            continue
+
+        if mode == "cleanmgr":
+            r = _run_cleanmgr(target)
+            entry.update(bytes=r["bytes"], count=r["count"], note=r["note"],
+                         output=r.get("output", ""), permanent=True)
+            results.append(entry)
+            total_freed += r["bytes"]
+            activity_log.add_section(op, target["label"], key=key,
+                                     count=r["count"], bytes_freed=r["bytes"],
+                                     permanent=True, note=r["note"])
+            if r["bytes"]:
+                log_undo("permanent", f"Deep Clean: {target['label']}",
+                         {"target": key, "bytes": r["bytes"], "recoverable": False})
             continue
 
         # Stop dependent services first (Windows Update cache, font cache).

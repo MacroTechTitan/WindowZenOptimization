@@ -31,11 +31,17 @@ def api_deepclean_targets():
         "risk": t["risk"],
         "default_on": t["default_on"],
         "report_only": t.get("report_only", False),
+        "mode": t.get("mode", "contents"),
+        "permanent": t.get("mode") in ("system_permanent", "cleanmgr"),
     } for key, t in DEEPCLEAN_TARGETS.items()]
     return jsonify({
         "targets": targets,
         "safety": {
-            "recycle_bin": "Removals go to the Recycle Bin, not a permanent delete.",
+            "recycle_bin": ("User-profile files go to the Recycle Bin, not a permanent "
+                            "delete. System temp/cache targets are deleted permanently, "
+                            "only inside the system-target allowlist."),
+            "disk_cleanup": ("Targets marked 'Windows Disk Cleanup' run Windows' own "
+                             "cleanmgr handler for that category only."),
             "restore_point": "A System Restore point is created before the batch.",
             "excluded_roots": excluded_roots(),
             "cloud_sync_roots": cloud_sync_roots(),

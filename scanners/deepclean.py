@@ -140,12 +140,87 @@ def font_cache_paths():
 
 
 def memory_dump_paths():
-    """Kernel crash dumps. A full MEMORY.DMP is routinely 8-16 GB."""
+    """Kernel crash dumps. A full MEMORY.DMP is routinely 8-16 GB; small
+    per-crash minidumps live in C:\\Windows\\Minidump."""
     sysroot = _sysroot()
     return [
         os.path.join(sysroot, "MEMORY.DMP"),
         os.path.join(sysroot, "LiveKernelReports"),
+        os.path.join(sysroot, "Minidump"),
     ]
+
+
+def shader_cache_dirs():
+    """DirectX shader caches. Rebuilt by the GPU driver on demand.
+
+    D3DSCache is the one Windows Disk Cleanup clears; the NVIDIA / AMD
+    driver caches are the same kind of data in vendor folders.
+    """
+    la = _localappdata()
+    return [
+        os.path.join(la, "D3DSCache"),
+        os.path.join(la, "NVIDIA", "DXCache"),
+        os.path.join(la, "NVIDIA", "GLCache"),
+        os.path.join(la, "AMD", "DxCache"),
+        os.path.join(la, "AMD", "DxcCache"),
+    ]
+
+
+def inet_cache_dirs():
+    """Temporary Internet Files (the WinINet cache used by Edge-legacy/IE
+    components, Office and many apps). Cookies are stored elsewhere."""
+    return [os.path.join(_localappdata(), "Microsoft", "Windows", "INetCache")]
+
+
+# Rotated log archives only. The live CBS.log and the current Windows Update
+# ETL are never in this list: a file must be a CbsPersist_* archive, or an
+# ETL older than this many days.
+UPDATE_LOG_MIN_AGE_DAYS = 7
+
+
+def windows_update_log_files():
+    """Old Windows Update / CBS log files, as an explicit file list.
+
+    Returned as files (not directories) on purpose: for a system_permanent
+    target, this list IS the permanent-delete allowlist, so it is kept to
+    exactly what may go.
+    """
+    sysroot = _sysroot()
+    cutoff = datetime.now() - timedelta(days=UPDATE_LOG_MIN_AGE_DAYS)
+    out = []
+    cbs = os.path.join(sysroot, "Logs", "CBS")
+    for pattern in ("CbsPersist_*.log", "CbsPersist_*.cab"):
+        out.extend(glob.glob(os.path.join(cbs, pattern)))
+    wu = os.path.join(sysroot, "Logs", "WindowsUpdate")
+    for fp in glob.glob(os.path.join(wu, "*.etl")):
+        try:
+            if datetime.fromtimestamp(os.path.getmtime(fp)) < cutoff:
+                out.append(fp)
+        except (OSError, PermissionError):
+            pass
+    return sorted(p for p in out if os.path.isfile(p))
+
+
+# ─── Windows Disk Cleanup (cleanmgr) handlers ──────────────────
+# Some categories have no folder we could safely clean ourselves — the
+# superseded WinSxS components behind "Windows Update Cleanup" are managed by
+# the servicing stack. For those we drive Windows' own handler: set
+# StateFlags<N>=2 on its VolumeCaches key, run ``cleanmgr /sagerun:<N>``
+# elevated, then remove the flag again. Only the handler(s) of the selected
+# target are flagged, so sagerun touches nothing else.
+VOLUME_CACHES_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches"
+SAGERUN_ID = 7212       # arbitrary, app-specific StateFlags slot
+
+
+def cleanmgr_handler_present(handler):
+    if winreg is None:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            VOLUME_CACHES_KEY + "\\" + handler):
+            return True
+    except OSError:
+        return False
 
 
 def _store_cache_dir():
@@ -324,14 +399,14 @@ DEEPCLEAN_TARGETS = {
     },
     "error_reports": {
         "label": "Error Reports & Crash Dumps",
-        "description": "Windows Error Reporting queues, C:\\Windows\\Minidump and LocalDumps.",
+        "description": ("Windows Error Reporting queues and archives, and per-app "
+                        "LocalDumps. (Kernel minidumps are under Memory Dumps.)"),
         "risk": RISK_SAFE,
         "default_on": True,
         "paths_fn": lambda: [
             os.path.join(_localappdata(), "Microsoft", "Windows", "WER"),
             os.path.join(_localappdata(), "CrashDumps"),
             os.path.join(_programdata(), "Microsoft", "Windows", "WER"),
-            os.path.join(_sysroot(), "Minidump"),
         ],
         "mode": "contents",
     },
@@ -434,7 +509,7 @@ DEEPCLEAN_TARGETS = {
         "size_paths": True,
     },
     "memory_dumps": {
-        "label": "Memory Dumps (MEMORY.DMP, LiveKernelReports)",
+        "label": "Memory Dumps (MEMORY.DMP, minidumps, LiveKernelReports)",
         "description": ("Kernel crash dumps. A full MEMORY.DMP is routinely 8-16 GB. "
                         "Only useful for debugging a blue screen you have already "
                         "analysed — once deleted the crash cannot be investigated."),
@@ -442,6 +517,64 @@ DEEPCLEAN_TARGETS = {
         "default_on": False,
         "paths_fn": memory_dump_paths,
         "mode": "system_permanent",
+    },
+
+    # ── v1.2: parity with Windows Disk Cleanup (cleanmgr) ──────
+    "directx_shader_cache": {
+        "label": "DirectX Shader Cache",
+        "description": ("Compiled GPU shaders (D3DSCache, plus NVIDIA/AMD driver "
+                        "caches). Rebuilt automatically; the first launch of a game "
+                        "may stutter briefly while it recompiles. Goes to the Recycle Bin."),
+        "risk": RISK_SAFE,
+        "default_on": True,
+        "paths_fn": shader_cache_dirs,
+        "mode": "contents",
+    },
+    "temporary_internet_files": {
+        "label": "Temporary Internet Files",
+        "description": ("The WinINet cache (INetCache) used by Office, legacy IE "
+                        "components and many apps. Cookies and saved passwords are "
+                        "stored elsewhere and are not touched. Goes to the Recycle Bin."),
+        "risk": RISK_SAFE,
+        "default_on": True,
+        "paths_fn": inet_cache_dirs,
+        "mode": "contents",
+    },
+    "windows_update_logs": {
+        "label": "Old Windows Update & CBS Logs",
+        "description": ("Rotated servicing logs: CbsPersist_* archives in Logs\\CBS and "
+                        f"Windows Update .etl traces older than {UPDATE_LOG_MIN_AGE_DAYS} "
+                        "days. The live CBS.log is never touched. Requires Administrator."),
+        "risk": RISK_SAFE,
+        "default_on": True,
+        "paths_fn": windows_update_log_files,
+        "mode": "system_permanent",
+    },
+    "windows_update_cleanup": {
+        "label": "Windows Update Cleanup (Disk Cleanup handler)",
+        "description": ("Superseded update components in the WinSxS store, removed by "
+                        "Windows' own Disk Cleanup handler (cleanmgr /sagerun). After "
+                        "this, installed updates can no longer be uninstalled. Requires "
+                        "Administrator; can take several minutes; a restart may be "
+                        "needed to finish."),
+        "risk": RISK_CAUTION,
+        "default_on": False,
+        "paths_fn": lambda: [],
+        "mode": "cleanmgr",
+        "handlers": ["Update Cleanup"],
+    },
+    "windows_esd": {
+        "label": "Windows ESD Installation Files (opt-in)",
+        "description": ("Files Windows keeps to 'Reset this PC' without downloading. "
+                        "Removing them means a reset will need the internet or install "
+                        "media. Removed by Windows' own Disk Cleanup handler."),
+        "risk": RISK_HIGH,
+        "default_on": False,
+        "paths_fn": lambda: [os.path.join(_sysdrive_root(), "$Windows.~WS"),
+                             os.path.join(_sysdrive_root(), "ESD", "Windows")],
+        "mode": "cleanmgr",
+        "handlers": ["Windows ESD installation files"],
+        "size_paths": True,
     },
 }
 
@@ -566,6 +699,30 @@ def scan_target(key, target):
         entry["note"] = "Runs " + " ".join(target.get("command", [])) + "."
         if not entry["bytes"]:
             entry["note"] += " Frees no disk space directly."
+        return entry
+
+    if mode == "cleanmgr":
+        # Windows' handler does the removal. It exposes no size we can read
+        # cheaply, so report folder sizes where the data has a known home and
+        # otherwise say the size is measured when it runs.
+        entry["permanent"] = True
+        handlers = target.get("handlers", [])
+        present = [h for h in handlers if cleanmgr_handler_present(h)]
+        entry["handlers"] = present
+        if target.get("size_paths"):
+            for p in paths:
+                if os.path.isdir(p):
+                    count, size = _size_of_tree(p)
+                    entry["count"] += count
+                    entry["bytes"] += size
+                    entry["paths"].append(p)
+        if IS_WINDOWS and not present:
+            entry["note"] = "This Windows build has no such Disk Cleanup handler."
+        elif entry["bytes"]:
+            entry["note"] = "Runs Windows Disk Cleanup for this category only."
+        else:
+            entry["note"] = ("Runs Windows Disk Cleanup for this category only; space "
+                             "freed is measured on the system drive when it runs.")
         return entry
 
     if mode == "report_dirs":

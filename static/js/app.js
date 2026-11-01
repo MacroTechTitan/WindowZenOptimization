@@ -190,6 +190,7 @@ const App = {
         if (pageName === 'largefiles' && !this._largefilesReport) this.largefilesLoadRoots();
         if (pageName === 'duplicates' && !this._duplicatesReport) this.duplicatesLoadRoots();
         if (pageName === 'zerolength' && !this._zerolengthReport) this.zerolengthLoadRoots();
+        if (pageName === 'clutter' && !this._clutterReport) this.clutterLoad();
         if (pageName === 'internet' && !this._netDiag) this.netDiagnose();
     },
 
@@ -4133,6 +4134,168 @@ const App = {
         } catch (e) {
             this.reviewBusy(false);
             this.showNotification('Deletion failed', 'error');
+        }
+    },
+
+    // ══════════════════════════════════════════════════════════
+    // CLUTTER FINDER (v1.2) — report only; hibernation off is the one action
+    // ══════════════════════════════════════════════════════════
+    _clutterReport: null,
+    _clutterPoller: null,
+
+    async clutterLoad() {
+        try {
+            const rep = await (await fetch('/api/clutter/report')).json();
+            const inp = document.getElementById('clutter-downloads');
+            if (inp && !inp.value) inp.placeholder = rep.default_downloads || '';
+            if (rep.status === 'complete') { this._clutterReport = rep; this.renderClutter(); }
+        } catch (e) { /* ignore */ }
+    },
+
+    async clutterScan() {
+        const btn = document.getElementById('btn-clutter-scan');
+        const downloads_dir = (document.getElementById('clutter-downloads')?.value || '').trim();
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning…'; }
+        document.getElementById('clutter-report').innerHTML =
+            `<div style="text-align:center;color:var(--text-muted);padding:24px;font-family:'JetBrains Mono',monospace;font-size:12px;">Scanning… cache folders can take a minute.</div>`;
+        const done = () => { if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Scan'; } };
+        try {
+            const res = await fetch('/api/clutter/scan', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ downloads_dir })
+            });
+            const d = await res.json();
+            if (d.status === 'error') { this.showNotification(d.message, 'error'); done(); return; }
+            if (this._clutterPoller) clearInterval(this._clutterPoller);
+            this._clutterPoller = setInterval(async () => {
+                const rep = await (await fetch('/api/clutter/report')).json();
+                if (rep.status === 'scanning') return;
+                clearInterval(this._clutterPoller); this._clutterPoller = null;
+                done();
+                this._clutterReport = rep;
+                this.renderClutter();
+            }, 1500);
+        } catch (e) { this.showNotification('Clutter scan failed to start', 'error'); done(); }
+    },
+
+    _clutterCard(title, total, body, sub) {
+        return `
+            <div style="border:1px solid var(--border-color);border-radius:8px;margin-bottom:14px;overflow:hidden;">
+                <div style="display:flex;gap:12px;align-items:center;padding:10px 14px;background:var(--bg-tertiary);">
+                    <div style="flex:1;font-size:13px;font-weight:600;">${title}</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:15px;color:var(--accent-cyan);">${escapeHtml(total || '')}</div>
+                </div>
+                ${sub ? `<div style="padding:7px 14px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border-color);">${sub}</div>` : ''}
+                ${body}
+            </div>`;
+    },
+
+    _clutterRow(left, right, path) {
+        return `
+            <div style="display:flex;gap:10px;align-items:center;padding:7px 14px;border-top:1px solid var(--border-color);">
+                <div style="flex:1;min-width:0;">${left}</div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent-cyan);white-space:nowrap;">${right}</div>
+                ${path ? this._revealBtnHtml(path) : ''}
+            </div>`;
+    },
+
+    renderClutter() {
+        const rep = this._clutterReport;
+        if (!rep) return;
+        const mono = t => `<div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);word-break:break-all;">${escapeHtml(t)}</div>`;
+        const chip = (t, bg, c) => `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:4px;background:${bg};color:${c};margin-left:6px;">${t}</span>`;
+        let html = '';
+
+        const inst = rep.installers || {};
+        if (inst.files) {
+            const rows = inst.files.slice(0, 200).map(f => this._clutterRow(
+                `<div style="font-size:12px;font-weight:600;overflow-wrap:anywhere;">${escapeHtml(f.name)}
+                    ${f.installed_product ? chip('✓ INSTALLED — safe to delete, re-downloadable', 'rgba(16,185,129,0.14)', 'var(--accent-green)') : ''}
+                    ${f.old_installer ? chip('OLD → v' + escapeHtml(f.superseded_by), 'rgba(245,158,11,0.14)', 'var(--accent-yellow)') : ''}</div>
+                 ${mono(f.path)}`, escapeHtml(f.size_fmt), f.path)).join('');
+            html += this._clutterCard('&#x1F4E6; Installers in Downloads', inst.reclaimable_fmt ? inst.reclaimable_fmt + ' flagged' : '',
+                rows || this._clutterRow('<span style="color:var(--text-muted);font-size:12px;">No installers found.</span>', ''),
+                `${escapeHtml(inst.root || '')} · ${inst.old || 0} superseded · ${inst.installed || 0} already installed`
+                + (inst.skipped_placeholders ? ` · ${inst.skipped_placeholders} online-only skipped` : '')
+                + ' · remove them per-file in Large File Finder');
+        }
+
+        const caches = rep.package_caches || [];
+        if (caches.length) {
+            const present = caches.filter(c => c.present);
+            const total = present.reduce((a, c) => a + (c.bytes || 0), 0);
+            const rows = caches.map(c => this._clutterRow(
+                `<div style="font-size:12px;font-weight:600;">${escapeHtml(c.tool)}
+                    ${c.source && c.source !== 'clutter scan' ? chip('FROM AI STORAGE', 'rgba(6,182,212,0.12)', 'var(--accent-cyan)') : ''}
+                    ${!c.present ? chip('NOT FOUND', 'rgba(156,163,175,0.15)', 'var(--text-muted)') : ''}</div>
+                 ${c.present ? mono((c.paths || []).join(' · ')) : ''}
+                 ${(c.parts || []).map(pt => mono(`${pt.name}: ${pt.bytes_fmt}`)).join('')}
+                 ${c.present && c.hint ? mono('Clear with: ' + c.hint) : (c.note ? mono(c.note) : '')}`,
+                c.present ? escapeHtml(c.bytes_fmt || '') + (c.approximate ? '+' : '') : '',
+                c.present && c.paths && c.paths[0] ? c.paths[0] : '')).join('');
+            html += this._clutterCard('&#x1F4DA; Package-manager, Docker &amp; AI caches', this._fmtBytes(total), rows,
+                'Report only — use each tool’s own command to clear it safely.');
+        }
+
+        const bins = rep.recycle_bins || [];
+        if (Array.isArray(bins) && bins.length) {
+            const total = bins.reduce((a, b) => a + (b.bytes || 0), 0);
+            html += this._clutterCard('&#x267B; Recycle Bin on every drive', this._fmtBytes(total),
+                bins.map(b => this._clutterRow(
+                    `<div style="font-size:12px;font-weight:600;">${escapeHtml(b.drive)}</div>${mono(b.ok ? b.items + ' item(s)' : 'could not query')}`,
+                    escapeHtml(b.bytes_fmt), '')).join(''),
+                'Empty it from Deep Clean (Recycle Bin target) or from Explorer.');
+        }
+
+        const h = rep.hibernation;
+        if (h && !h.error) {
+            const body = h.present ? `
+                <div style="padding:10px 14px;border-top:1px solid var(--border-color);font-size:11px;color:var(--text-secondary);line-height:1.7;">
+                    <div>${mono(h.path)}</div>
+                    <div style="color:var(--accent-yellow);margin:6px 0;">⚠ ${escapeHtml(h.warning)}${h.fast_startup ? ' Fast Startup is currently ON.' : ''}</div>
+                    <label style="display:block;cursor:pointer;margin-bottom:8px;">
+                        <input type="checkbox" id="clutter-hib-ack" onchange="document.getElementById('btn-hib-off').disabled=!this.checked">
+                        I understand this turns off hibernation and Fast Startup.
+                    </label>
+                    <button class="btn btn-danger" id="btn-hib-off" disabled onclick="App.clutterDisableHibernation()">Turn off hibernation &amp; reclaim ${escapeHtml(h.bytes_fmt)}</button>
+                    <div id="clutter-hib-result" style="margin-top:8px;"></div>
+                </div>`
+                : this._clutterRow('<span style="font-size:12px;color:var(--text-muted);">Hibernation is off — no hiberfil.sys.</span>', '');
+            html += this._clutterCard('&#x1F4A4; Hibernation file (hiberfil.sys)', h.present ? h.bytes_fmt : '', body, '');
+        }
+
+        const orph = rep.orphaned_appdata || {};
+        if (orph.folders) {
+            const total = orph.folders.reduce((a, f) => a + (f.bytes || 0), 0);
+            html += this._clutterCard('&#x1F47B; Possibly orphaned AppData (report only)', this._fmtBytes(total),
+                orph.folders.slice(0, 200).map(f => this._clutterRow(
+                    `<div style="font-size:12px;font-weight:600;">${escapeHtml(f.name)}</div>${mono(f.path + ' · last change ' + (f.last_change || '?'))}`,
+                    escapeHtml(f.bytes_fmt), f.path)).join('')
+                || this._clutterRow('<span style="font-size:12px;color:var(--text-muted);">Nothing found.</span>', ''),
+                escapeHtml(orph.note || ''));
+        }
+
+        html += `<div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">Scanned ${escapeHtml(rep.last_scan || '—')}</div>`;
+        document.getElementById('clutter-report').innerHTML = html;
+    },
+
+    async clutterDisableHibernation() {
+        const ack = document.getElementById('clutter-hib-ack');
+        if (!ack || !ack.checked) return;
+        const btn = document.getElementById('btn-hib-off');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Working…'; }
+        const out = document.getElementById('clutter-hib-result');
+        try {
+            const res = await fetch('/api/clutter/hibernation/disable', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: true, acknowledge_fast_startup: true })
+            });
+            const d = await res.json();
+            out.innerHTML = `<div style="font-size:11px;color:${d.status === 'ok' ? 'var(--accent-green)' : 'var(--accent-red)'};">${escapeHtml(d.message || '')}</div>`;
+            if (d.log_id) this.showCleanupResult('clutter-hib-result');
+            if (d.status !== 'ok' && btn) { btn.disabled = false; btn.textContent = 'Turn off hibernation'; }
+        } catch (e) {
+            out.innerHTML = `<div style="font-size:11px;color:var(--accent-red);">Request failed.</div>`;
         }
     },
 

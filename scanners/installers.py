@@ -124,11 +124,18 @@ _UNINSTALL_HIVES = (
 )
 
 
-def installed_display_names():
-    """Every DisplayName in the Uninstall hives (original casing)."""
-    names = []
+def installed_inventory():
+    """[{name, publisher, location}] for every Uninstall entry with a name."""
+    out = []
     if not IS_WINDOWS or winreg is None:
-        return names
+        return out
+
+    def val(sub, name):
+        try:
+            return str(winreg.QueryValueEx(sub, name)[0] or "").strip()
+        except OSError:
+            return ""
+
     for hive_name, path in _UNINSTALL_HIVES:
         hive = getattr(winreg, hive_name)
         try:
@@ -136,14 +143,21 @@ def installed_display_names():
                 for i in range(winreg.QueryInfoKey(key)[0]):
                     try:
                         with winreg.OpenKey(key, winreg.EnumKey(key, i)) as sub:
-                            dn = str(winreg.QueryValueEx(sub, "DisplayName")[0]).strip()
+                            dn = val(sub, "DisplayName")
                             if dn:
-                                names.append(dn)
+                                out.append({"name": dn,
+                                            "publisher": val(sub, "Publisher"),
+                                            "location": val(sub, "InstallLocation")})
                     except OSError:
                         continue
         except OSError:
             continue
-    return names
+    return out
+
+
+def installed_display_names():
+    """Every DisplayName in the Uninstall hives (original casing)."""
+    return [e["name"] for e in installed_inventory()]
 
 
 def build_installed_index(display_names=None):

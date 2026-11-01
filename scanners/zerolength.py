@@ -20,7 +20,7 @@ import threading
 from datetime import datetime
 
 from core.util import log_activity
-from core.safety import is_excluded_path, is_cloud_sync_path
+from core.safety import is_excluded_path, is_cloud_sync_path, is_cloud_placeholder
 
 MAX_FILES = 500
 
@@ -147,6 +147,8 @@ def scan_zero_length(roots):
                 except (OSError, PermissionError, ValueError):
                     continue
                 if st.st_size != 0 or not os.path.isfile(fp):
+                    continue
+                if is_cloud_placeholder(st):     # online-only: size is not local truth
                     continue
                 if exclusion_reason(fp, fname):
                     excluded_count += 1

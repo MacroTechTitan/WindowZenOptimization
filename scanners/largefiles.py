@@ -11,7 +11,7 @@ from datetime import datetime
 
 from core.state import IS_WINDOWS
 from core.util import log_activity, format_bytes
-from core.safety import is_excluded_path, is_cloud_sync_path
+from core.safety import is_excluded_path, is_cloud_sync_path, is_cloud_placeholder
 # One installer implementation, shared with the clutter finders.
 from scanners.installers import flag_old_installers, flag_installed
 
@@ -128,6 +128,8 @@ def scan_large_files(roots, threshold_mb=DEFAULT_THRESHOLD_MB):
                 except (OSError, PermissionError, ValueError):
                     continue
                 if not os.path.isfile(fp) or st.st_size < threshold:
+                    continue
+                if is_cloud_placeholder(st):     # online-only: not on this disk
                     continue
                 seen.add(key)
                 synced, cloud_root = is_cloud_sync_path(fp)

@@ -172,6 +172,10 @@
                         <span class="icon">&#x1F4C4;</span>
                         <span>Zero-length</span>
                     </div>
+                    <div class="nav-item nav-sub" data-page="clutter">
+                        <span class="icon">&#x1F9F9;</span>
+                        <span>Clutter Finder</span>
+                    </div>
                 </div>
             </div>
             <div class="nav-item" data-page="ai-storage">
@@ -636,6 +640,39 @@
             </div>
 
             <!-- ZERO-LENGTH PAGE -->
+            <!-- CLUTTER FINDER PAGE (v1.2) — report only, one confirmed action -->
+            <div class="page" id="page-clutter">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9F9; Clutter Finder</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-clutter-scan" onclick="App.clutterScan()">&#x1F50D; Scan</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div style="margin-bottom:16px; padding:12px; background:rgba(6,182,212,0.07); border:1px solid rgba(6,182,212,0.25); border-radius:8px;">
+                            <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-secondary); line-height:1.9;">
+                                &#x1F6E1; <strong style="color:var(--accent-cyan);">Report only</strong> &mdash;
+                                nothing here deletes. Old installers can be removed per-file from the
+                                <strong>Large File Finder</strong>; caches with the tool&rsquo;s own command shown.
+                                Online-only cloud files are skipped and never downloaded. The only action
+                                is turning hibernation off, and it asks you to confirm first.
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:6px;align-items:center;margin-bottom:16px;">
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">DOWNLOADS FOLDER</span>
+                            <input type="text" id="clutter-downloads" placeholder="(your Downloads folder)"
+                                   style="width:340px;padding:6px 9px;background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:6px;color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:11px;">
+                        </div>
+                        <div id="clutter-report">
+                            <div style="text-align:center;color:var(--text-muted);padding:24px;font-family:'JetBrains Mono',monospace;font-size:12px;">
+                                Press <strong style="color:var(--accent-cyan);">Scan</strong>.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="page" id="page-zerolength">
                 <div class="panel">
                     <div class="panel-header">

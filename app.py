@@ -91,6 +91,9 @@ app.register_blueprint(promos_bp)
 from routes.reveal import bp as reveal_bp
 app.register_blueprint(reveal_bp)
 
+from routes.clutter import bp as clutter_bp
+app.register_blueprint(clutter_bp)
+
 
 if __name__ == "__main__":
     scheduler.start()

@@ -20,7 +20,7 @@ from datetime import datetime
 
 from core.state import IS_WINDOWS
 from core.util import log_activity, format_bytes
-from core.safety import is_excluded_path, is_cloud_sync_path
+from core.safety import is_excluded_path, is_cloud_sync_path, is_cloud_placeholder
 
 CHUNK = 64 * 1024          # partial-hash window, head and tail
 READ_BLOCK = 1024 * 1024   # full-hash read block
@@ -86,6 +86,10 @@ def _collect_candidates(roots):
                 except (OSError, PermissionError, ValueError):
                     continue
                 if not os.path.isfile(fp) or st.st_size < MIN_SIZE:
+                    continue
+                # Hashing reads content, which would make the sync client
+                # download an online-only file. Never touch placeholders.
+                if is_cloud_placeholder(st):
                     continue
                 by_size.setdefault(st.st_size, []).append((fp, st))
     return by_size

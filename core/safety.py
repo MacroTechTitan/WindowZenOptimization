@@ -4,8 +4,9 @@ Nothing in this module deletes anything by itself. It provides the four
 hard guarantees the sprint spec requires of every destructive path:
 
 1. EXCLUSIONS   — ``check_deletable`` refuses Windows core, Program Files,
-                  the Package Cache, and anything under an active cloud-sync
-                  root. Every apply path must call it per item.
+                  the Package Cache, anything under an active cloud-sync
+                  root, and online-only cloud placeholders wherever they
+                  are. Every apply path must call it per item.
 2. RECYCLE BIN  — ``send_to_recycle_bin`` uses SHFileOperationW with
                   FOF_ALLOWUNDO so removals stay recoverable. It refuses to
                   run at all when the batch would overflow the bin (which
@@ -187,6 +188,33 @@ def is_cloud_sync_path(path):
     return False, ""
 
 
+# ─── Cloud placeholders (online-only files) ────────────────────
+# OneDrive / Dropbox / iCloud "online-only" files are NTFS placeholders: the
+# metadata is local, the content is not. Opening or reading one makes the
+# sync client download it. These attribute bits mark them; reading the
+# attributes (os.stat / os.scandir) never triggers a download.
+FILE_ATTRIBUTE_OFFLINE = 0x1000
+FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x40000
+FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x400000
+_PLACEHOLDER_BITS = (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN
+                     | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+
+
+def is_cloud_placeholder(path_or_stat):
+    """True for an online-only cloud placeholder. Never opens the file.
+
+    Accepts a path or an ``os.stat_result`` the caller already has.
+    """
+    st = path_or_stat
+    if isinstance(path_or_stat, (str, bytes, os.PathLike)):
+        try:
+            st = os.stat(path_or_stat, follow_symlinks=False)
+        except (OSError, ValueError):
+            return False
+    attrs = getattr(st, "st_file_attributes", 0) or 0
+    return bool(attrs & _PLACEHOLDER_BITS)
+
+
 def check_deletable(path):
     """Single gate every destructive path must call per item.
 
@@ -198,6 +226,9 @@ def check_deletable(path):
     synced, root = is_cloud_sync_path(path)
     if synced:
         return False, f"Blocked — inside cloud-sync folder ({root}); deleting would propagate to the cloud"
+    if is_cloud_placeholder(path):
+        return False, ("Blocked — online-only cloud placeholder; deleting it would "
+                       "remove the cloud copy")
     return True, ""
 
 

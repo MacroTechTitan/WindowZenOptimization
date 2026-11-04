@@ -2382,6 +2382,17 @@
                         </div>
 
                         <div class="settings-section">
+                            <div class="settings-title">&#x1F511; License</div>
+                            <div id="license-status" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-secondary);margin-bottom:10px;">Free</div>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="text" id="license-key" placeholder="WZP1.…" autocomplete="off" spellcheck="false"
+                                       style="flex:1;max-width:460px;padding:6px 9px;background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:6px;color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:11px;">
+                                <button class="btn btn-primary" onclick="App.licenseActivate()">Activate</button>
+                                <button class="btn" id="btn-license-remove" onclick="App.licenseRemove()" style="display:none;">Remove</button>
+                            </div>
+                        </div>
+
+                        <div class="settings-section">
                             <div class="settings-title">&#x1F4E6; About</div>
                             <div style="font-size: 12px; color: var(--text-secondary); line-height: 2; font-family: 'JetBrains Mono', monospace;">
                                 <div class="info-row">

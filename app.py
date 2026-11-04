@@ -97,6 +97,9 @@ app.register_blueprint(clutter_bp)
 from routes.posture import bp as posture_bp
 app.register_blueprint(posture_bp)
 
+from routes.license import bp as license_bp
+app.register_blueprint(license_bp)
+
 
 if __name__ == "__main__":
     scheduler.start()

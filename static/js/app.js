@@ -48,10 +48,70 @@ const App = {
 
     // ── First-party promo banner (reuses the top brand strip) ──
 
-    // Single Pro gate. No licensing yet, so everyone is free tier; when
-    // licensing lands only this changes and the promos hide for Pro.
+    // Single Pro gate on the front end. The server (core/entitlements.py) is
+    // the source of truth; this only mirrors GET /api/entitlements.
+    _entitlements: null,
+
+    async loadEntitlements() {
+        try {
+            const res = await fetch('/api/entitlements');
+            if (res.ok) this._entitlements = await res.json();
+        } catch (_) { /* offline or error: stay free tier */ }
+        this.renderLicense();
+        return this._entitlements;
+    },
+
     isPro() {
-        return false;
+        return !!(this._entitlements && this._entitlements.is_pro);
+    },
+
+    // Feature gate for the UI. Unknown ids are off (fails closed).
+    hasFeature(id) {
+        const f = this._entitlements && this._entitlements.features && this._entitlements.features[id];
+        return !!(f && f.enabled);
+    },
+
+    renderLicense() {
+        const el = document.getElementById('license-status');
+        if (!el) return;
+        const e = this._entitlements || {};
+        const rm = document.getElementById('btn-license-remove');
+        if (rm) rm.style.display = e.has_key ? '' : 'none';  // .btn overrides [hidden]
+        if (e.is_pro) {
+            el.innerHTML = `<span style="color:var(--accent-green);">PRO</span> · ${escapeHtml(e.licensee || '')} · expires ${escapeHtml(e.expires || 'never')}`;
+        } else {
+            el.innerHTML = 'Free' + (e.has_key ? ` · <span style="color:var(--accent-yellow);">${escapeHtml(e.license_status || '')}</span>` : '');
+        }
+    },
+
+    async licenseActivate() {
+        const inp = document.getElementById('license-key');
+        const key = (inp?.value || '').trim();
+        if (!key) { this.showNotification('Paste a license key first.', 'error'); return; }
+        try {
+            const res = await fetch('/api/license', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key })
+            });
+            const d = await res.json();
+            this._entitlements = d;
+            this.renderLicense();
+            if (d.status === 'ok') {
+                inp.value = '';
+                this.showNotification('Pro activated', 'success');
+                if (this.isPro()) this.stopPromos();
+            } else {
+                this.showNotification('License not accepted: ' + (d.message || ''), 'error');
+            }
+        } catch (e) { this.showNotification('Could not reach the app server', 'error'); }
+    },
+
+    async licenseRemove() {
+        try {
+            this._entitlements = await (await fetch('/api/license', { method: 'DELETE' })).json();
+            this.renderLicense();
+            this.showNotification('License key removed', 'success');
+        } catch (e) { /* ignore */ }
     },
 
     promoTimer: null,
@@ -72,6 +132,8 @@ const App = {
         let dismissed = false;
         try { dismissed = sessionStorage.getItem('mttBrandBarDismissed') === '1'; } catch (_) {}
         if (dismissed) { this.dismissBrandBar(); return; }
+        this._brandDefaultHtml = content.innerHTML;
+        await this.loadEntitlements();
         if (this.isPro()) return;  // Pro keeps the plain brand line, no promos.
 
         let promos = [];
@@ -94,6 +156,16 @@ const App = {
                 content.style.opacity = '0';
                 setTimeout(() => { i++; show(); }, 400);
             }, 8000);
+        }
+    },
+
+    // Back to the plain brand line (used when Pro is activated mid-session).
+    stopPromos() {
+        if (this.promoTimer) { clearInterval(this.promoTimer); this.promoTimer = null; }
+        const content = document.getElementById('mtt-brand-content');
+        if (content && this._brandDefaultHtml != null) {
+            content.innerHTML = this._brandDefaultHtml;
+            content.style.opacity = '1';
         }
     },
 
@@ -192,6 +264,7 @@ const App = {
         if (pageName === 'zerolength' && !this._zerolengthReport) this.zerolengthLoadRoots();
         if (pageName === 'clutter' && !this._clutterReport) this.clutterLoad();
         if (pageName === 'cybersecurity' && !this._postureReport) this.postureLoad();
+        if (pageName === 'settings') this.loadEntitlements();
         if (pageName === 'internet' && !this._netDiag) this.netDiagnose();
     },
 

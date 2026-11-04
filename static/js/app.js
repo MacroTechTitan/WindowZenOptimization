@@ -191,6 +191,7 @@ const App = {
         if (pageName === 'duplicates' && !this._duplicatesReport) this.duplicatesLoadRoots();
         if (pageName === 'zerolength' && !this._zerolengthReport) this.zerolengthLoadRoots();
         if (pageName === 'clutter' && !this._clutterReport) this.clutterLoad();
+        if (pageName === 'cybersecurity' && !this._postureReport) this.postureLoad();
         if (pageName === 'internet' && !this._netDiag) this.netDiagnose();
     },
 
@@ -4297,6 +4298,135 @@ const App = {
         } catch (e) {
             out.innerHTML = `<div style="font-size:11px;color:var(--accent-red);">Request failed.</div>`;
         }
+    },
+
+    // ══════════════════════════════════════════════════════════
+    // SECURITY POSTURE (v1.2) — read only, signals to review
+    // ══════════════════════════════════════════════════════════
+    _postureReport: null,
+    _posturePoller: null,
+    _secretsPoller: null,
+
+    async postureLoad() {
+        try {
+            const rep = await (await fetch('/api/posture/report')).json();
+            if (rep.status === 'complete') { this._postureReport = rep; this.renderPosture(); }
+        } catch (e) { /* ignore */ }
+    },
+
+    _pollUntilDone(url, key, onDone) {
+        if (this[key]) clearInterval(this[key]);
+        this[key] = setInterval(async () => {
+            let rep;
+            try { rep = await (await fetch(url)).json(); } catch (e) { return; }
+            if (rep.status === 'scanning') return;
+            clearInterval(this[key]); this[key] = null;
+            onDone(rep);
+        }, 1500);
+    },
+
+    async postureScan() {
+        const btn = document.getElementById('btn-posture-scan');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Checking…'; }
+        document.getElementById('posture-report').innerHTML =
+            `<div style="text-align:center;color:var(--text-muted);padding:24px;font-family:'JetBrains Mono',monospace;font-size:12px;">Reading settings… this can take up to a minute.</div>`;
+        const done = () => { if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Check posture'; } };
+        try {
+            await fetch('/api/posture/scan', { method: 'POST' });
+            this._pollUntilDone('/api/posture/report', '_posturePoller', rep => {
+                done();
+                if (rep.status === 'error') { this.showNotification(rep.message || 'Posture check failed', 'error'); return; }
+                this._postureReport = rep;
+                this.renderPosture();
+            });
+        } catch (e) { this.showNotification('Posture check failed to start', 'error'); done(); }
+    },
+
+    renderPosture() {
+        const rep = this._postureReport;
+        if (!rep) return;
+        const mono = t => `<div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);word-break:break-all;">${escapeHtml(t)}</div>`;
+        const STATUS = {
+            ok:      ['OK', 'rgba(16,185,129,0.14)', 'var(--accent-green)'],
+            review:  ['REVIEW', 'rgba(245,158,11,0.14)', 'var(--accent-yellow)'],
+            info:    ['INFO', 'rgba(6,182,212,0.12)', 'var(--accent-cyan)'],
+            unknown: ['UNKNOWN', 'rgba(156,163,175,0.15)', 'var(--text-muted)'],
+        };
+        const chip = s => { const [t, bg, c] = STATUS[s] || STATUS.unknown;
+            return `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:4px;background:${bg};color:${c};white-space:nowrap;">${t}</span>`; };
+        const c = rep.counts || {};
+        let html = `<div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-secondary);margin-bottom:12px;">
+            ${c.review || 0} to review · ${c.ok || 0} OK · ${c.info || 0} info · ${c.unknown || 0} unknown</div>`;
+
+        const areas = {};
+        (rep.signals || []).forEach(s => (areas[s.area] = areas[s.area] || []).push(s));
+        for (const [area, sigs] of Object.entries(areas)) {
+            html += this._clutterCard(escapeHtml(area), '', sigs.map(s => this._clutterRow(
+                `<div style="font-size:12px;font-weight:600;">${escapeHtml(s.check)}</div>${mono(s.detail)}`,
+                chip(s.status), '')).join(''), '');
+        }
+
+        const ls = rep.listeners || [];
+        if (ls.length) {
+            const portText = l => (l.count || 1) > 1
+                ? `${l.count} ports (${l.ports.slice(0, 5).join(', ')}${l.ports.length > 5 ? ', …' : ''})`
+                : String(l.port);
+            const rows = ls.slice(0, 300).map(l => this._clutterRow(
+                `<div style="font-size:12px;font-weight:600;">${escapeHtml(l.proto)} ${escapeHtml(portText(l))} — ${escapeHtml(l.process || '(unknown process)')}</div>
+                 ${mono(`${l.address} · ${l.scope}${l.pid ? ' · PID ' + l.pid : ''}`)}`, '', '')).join('');
+            const tcpN = ls.filter(l => l.proto === 'TCP').length;
+            const udpN = ls.filter(l => l.proto === 'UDP').reduce((a, l) => a + (l.count || 1), 0);
+            html += this._clutterCard('&#x1F6AA; Listening ports', `${tcpN} TCP · ${udpN} UDP`, rows,
+                'Owning process shown where Windows allows it. UDP sockets are grouped per process.');
+        }
+
+        const ar = rep.autoruns || [];
+        if (ar.length) {
+            const rows = ar.slice(0, 300).map(a => this._clutterRow(
+                `<div style="font-size:12px;font-weight:600;">${escapeHtml(a.name)}
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text-muted);margin-left:6px;">${escapeHtml(a.kind)} · ${escapeHtml(a.source)}</span></div>
+                 ${mono(a.command)}`, escapeHtml(a.location), '')).join('');
+            html += this._clutterCard('&#x1F680; Startup &amp; scheduled tasks', ar.length + ' item(s)', rows,
+                'Unusual locations listed first. A location is a description, not a verdict — many per-user installs live in AppData.');
+        }
+
+        html += `<div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${escapeHtml(rep.disclaimer || '')} · Checked ${escapeHtml(rep.last_scan || '—')}</div>`;
+        document.getElementById('posture-report').innerHTML = html;
+    },
+
+    async secretsScan() {
+        const roots = (document.getElementById('secrets-roots')?.value || '')
+            .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (!roots.length) { this.showNotification('Enter at least one folder to check.', 'error'); return; }
+        const btn = document.getElementById('btn-secrets-scan');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Looking…'; }
+        const out = document.getElementById('secrets-report');
+        out.innerHTML = `<div style="color:var(--text-muted);padding:12px;font-family:'JetBrains Mono',monospace;font-size:12px;">Checking file names…</div>`;
+        const done = () => { if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Find'; } };
+        try {
+            const res = await fetch('/api/posture/secrets/scan', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ roots })
+            });
+            const d = await res.json();
+            if (d.status === 'error') { out.innerHTML = ''; this.showNotification(d.message, 'error'); done(); return; }
+            this._pollUntilDone('/api/posture/secrets/report', '_secretsPoller', rep => { done(); this.renderSecrets(rep); });
+        } catch (e) { this.showNotification('Secrets finder failed to start', 'error'); done(); }
+    },
+
+    renderSecrets(rep) {
+        const out = document.getElementById('secrets-report');
+        if (rep.status === 'error') { out.innerHTML = `<div style="color:var(--accent-red);font-size:12px;">${escapeHtml(rep.message || 'Failed')}</div>`; return; }
+        const mono = t => `<div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);word-break:break-all;">${escapeHtml(t)}</div>`;
+        const files = rep.files || [];
+        const rows = files.map(f => this._clutterRow(
+            `<div style="font-size:12px;font-weight:600;overflow-wrap:anywhere;">${escapeHtml(f.name)}
+                ${f.online_only ? '<span style="font-family:\'JetBrains Mono\',monospace;font-size:9px;color:var(--text-muted);margin-left:6px;">ONLINE-ONLY</span>' : ''}</div>
+             ${mono(f.path + ' · ' + f.reason + ' · modified ' + (f.modified || '?'))}`, '', f.path)).join('')
+            || this._clutterRow('<span style="font-size:12px;color:var(--text-muted);">No matching file names.</span>', '');
+        const skipped = (rep.skipped_roots || []).map(s => `${s.path} (${s.reason})`).join('; ');
+        out.innerHTML = this._clutterCard('&#x1F511; File names to review', files.length + (rep.truncated ? '+' : '') + ' file(s)', rows,
+            escapeHtml('Paths only — contents were not read.' + (skipped ? ' Skipped: ' + skipped : '')));
     },
 
     // ══════════════════════════════════════════════════════════

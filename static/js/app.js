@@ -58,7 +58,16 @@ const App = {
             if (res.ok) this._entitlements = await res.json();
         } catch (_) { /* offline or error: stay free tier */ }
         this.renderLicense();
+        this.applyProGates();
         return this._entitlements;
+    },
+
+    // Static ad slots that Pro hides. Driven only by isPro() (server state).
+    applyProGates() {
+        const pro = this.isPro();
+        document.querySelectorAll('.sidebar-ad').forEach(el => {
+            el.style.display = pro ? 'none' : '';
+        });
     },
 
     isPro() {
@@ -96,6 +105,7 @@ const App = {
             const d = await res.json();
             this._entitlements = d;
             this.renderLicense();
+            this.applyProGates();
             if (d.status === 'ok') {
                 inp.value = '';
                 this.showNotification('Pro activated', 'success');
@@ -110,6 +120,7 @@ const App = {
         try {
             this._entitlements = await (await fetch('/api/license', { method: 'DELETE' })).json();
             this.renderLicense();
+            this.applyProGates();
             this.showNotification('License key removed', 'success');
         } catch (e) { /* ignore */ }
     },
@@ -131,9 +142,9 @@ const App = {
 
         let dismissed = false;
         try { dismissed = sessionStorage.getItem('mttBrandBarDismissed') === '1'; } catch (_) {}
-        if (dismissed) { this.dismissBrandBar(); return; }
         this._brandDefaultHtml = content.innerHTML;
-        await this.loadEntitlements();
+        await this.loadEntitlements();   // also applies the sidebar ad gate
+        if (dismissed) { this.dismissBrandBar(); return; }
         if (this.isPro()) return;  // Pro keeps the plain brand line, no promos.
 
         let promos = [];

@@ -67,7 +67,7 @@ Server-side gating is the real control; the front-end check only hides UI.
 
 | Feature id        | Tier | Effect                                      |
 |-------------------|------|---------------------------------------------|
-| `no_promo_banner` | pro  | Promo banner hidden (`App.isPro()` gate)    |
+| `no_promo_banner` | pro  | Promo banner rotation and sidebar ad card hidden (`App.isPro()` gate; test: `scripts/test-pro-gates.sh`) |
 
 ## Later (Structure A)
 

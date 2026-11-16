@@ -36,6 +36,7 @@ free = c.get("/api/entitlements").get_json()
 assert free["is_pro"] is False, free
 html = c.get("/app/dashboard").get_data(as_text=True)
 assert html.count('class="sidebar-ad"') == 1, "sidebar ad card missing from dashboard"
+assert html.count('class="dash-ad-card"') == 1, "sponsored card missing from dashboard"
 assert 'id="mtt-brand-content"' in html
 
 sk = secrets.token_bytes(32)                 # throwaway, never persisted
@@ -69,7 +70,8 @@ function el(id) { return { id, style: {}, innerHTML: id === 'mtt-brand-content' 
 async function run(tier, dismissed) {
   const ents = load(tier);
   const nodes = { 'mtt-brand-bar': el('mtt-brand-bar'), 'mtt-brand-content': el('mtt-brand-content') };
-  const sidebarAd = el('sidebar-ad');
+  const sidebarAd = el('sidebar-ad'), dashAd = el('dash-ad-card');
+  const bySel = { '.sidebar-ad': [sidebarAd], '.dash-ad-card': [dashAd] };
   const ctx = {
     console, setTimeout: () => 0, clearInterval() {}, setInterval: () => 1, URLSearchParams,
     sessionStorage: { getItem: () => (dismissed ? '1' : null), setItem() {} },
@@ -78,7 +80,7 @@ async function run(tier, dismissed) {
       addEventListener() {},
       getElementById: id => nodes[id] || null,
       querySelector: () => null,
-      querySelectorAll: sel => (sel === '.sidebar-ad' ? [sidebarAd] : []),
+      querySelectorAll: sel => sel.split(',').flatMap(s => bySel[s.trim()] || []),
     },
     fetch: async url => ({ ok: true, json: async () => url === '/api/entitlements' ? ents : promos }),
   };
@@ -86,12 +88,16 @@ async function run(tier, dismissed) {
   vm.runInContext(fs.readFileSync('static/js/app.js', 'utf8') + '\n;globalThis.App = App;', ctx);
   await ctx.App.initPromoBanner();
   const sideHidden = sidebarAd.style.display === 'none';
-  const promoShown = promos.promos.some(p => nodes['mtt-brand-content'].innerHTML.includes(p.text));
+  const dashHidden = dashAd.style.display === 'none';
+  const brand = nodes['mtt-brand-content'].innerHTML;
+  const promoShown = promos.promos.some(p => brand.includes(p.text));
   const label = `${tier}${dismissed ? ' (banner dismissed)' : ''}`;
-  console.log(`   ${label}: sidebar ad hidden=${sideHidden} promo shown=${promoShown}`);
+  console.log(`   ${label}: sidebar ad hidden=${sideHidden} sponsored hidden=${dashHidden} promo shown=${promoShown}`);
   const pro = tier === 'pro';
   if (sideHidden !== pro) throw new Error(`${label}: sidebar ad state wrong`);
+  if (dashHidden !== pro) throw new Error(`${label}: sponsored card state wrong`);
   if (!dismissed && promoShown === pro) throw new Error(`${label}: promo banner state wrong`);
+  if (pro && !dismissed && brand !== 'BRAND') throw new Error(`${label}: brand line should stay for Pro`);
 }
 
 (async () => {

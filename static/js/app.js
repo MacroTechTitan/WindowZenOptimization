@@ -63,9 +63,10 @@ const App = {
     },
 
     // Static ad slots that Pro hides. Driven only by isPro() (server state).
+    // The plain brand line in the top bar is attribution, not an ad: it stays.
     applyProGates() {
         const pro = this.isPro();
-        document.querySelectorAll('.sidebar-ad').forEach(el => {
+        document.querySelectorAll('.sidebar-ad, .dash-ad-card').forEach(el => {
             el.style.display = pro ? 'none' : '';
         });
     },

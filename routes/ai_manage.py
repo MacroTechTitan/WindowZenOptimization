@@ -9,13 +9,14 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from cleaners.ai_storage import (recycle_selected, hf_catalog, collapse_hf_ids,
-                                 ollama_remove, clean_package_caches)
-from scanners.ai_storage import scan_hf_repos, ollama_models, package_caches
+                                 ollama_remove, clean_package_caches, docker_prune)
+from scanners.ai_storage import (scan_hf_repos, ollama_models, package_caches,
+                                 docker_report)
 
 bp = Blueprint("ai_manage", __name__)
 
 _lock = threading.Lock()
-_last = {"hf": {}, "ollama": set(), "pkg": {}}
+_last = {"hf": {}, "ollama": set(), "pkg": {}, "docker": {}}
 
 
 # ─── #5 HuggingFace cache manager ──────────────────────────────
@@ -79,4 +80,23 @@ def api_pkg_cache_clean():
     with _lock:
         report = _last["pkg"]
     payload, code = clean_package_caches(data.get("keys"), report, confirm=bool(data.get("confirm")))
+    return jsonify(payload), code
+
+
+# ─── #8 Docker AI-image reclaimer ──────────────────────────────
+@bp.route("/api/docker/report")
+def api_docker_report():
+    report = docker_report()
+    with _lock:
+        _last["docker"] = report
+    return jsonify(report)
+
+
+@bp.route("/api/docker/prune", methods=["POST"])
+def api_docker_prune():
+    data = request.get_json(silent=True) or {}
+    with _lock:
+        report = _last["docker"]
+    payload, code = docker_prune(data.get("categories"), report, confirm=bool(data.get("confirm")),
+                                 opt_in_system_prune_all=bool(data.get("opt_in_system_prune_all")))
     return jsonify(payload), code

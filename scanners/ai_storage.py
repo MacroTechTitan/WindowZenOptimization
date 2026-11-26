@@ -506,7 +506,7 @@ def _size_to_bytes(text):
     if not m:
         return 0
     mult = {"B": 1, "KB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3, "TB": 1000 ** 4}[m.group(2).upper()]
-    return int(float(m.group(1)) * mult)
+    return int(round(float(m.group(1)) * mult))
 
 
 def ollama_models(run=None):
@@ -652,3 +652,76 @@ def package_caches(run=None, which=None):
     total = sum(r["bytes"] for r in rows)
     return {"caches": rows, "total_bytes": total, "total_fmt": format_bytes(total),
             "note": "These caches only speed up reinstalls; packages are downloaded again when needed."}
+
+
+
+# ─── #8 Docker disk usage (via the docker CLI) ─────────────────
+def _json_lines(out):
+    rows = []
+    for line in (out or "").splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    return rows
+
+
+def _docker_size(text):
+    """'1.2GB' / '512.3MB' / '0B' (docker uses SI units) -> bytes."""
+    m = re.match(r"([\d.]+)\s*([kKMGT]?B)", (text or "").strip())
+    if not m:
+        return 0
+    mult = {"B": 1, "kB": 1000, "KB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3, "TB": 1000 ** 4}
+    return int(round(float(m.group(1)) * mult.get(m.group(2), 1)))
+
+
+def docker_report(run=None, which=None):
+    """Dangling images, build cache and stopped containers. Read-only."""
+    import shutil
+    from scanners.network import run_cmd
+    run = run or run_cmd
+    exe = (which or shutil.which)("docker")
+    if not exe:
+        return {"docker": False, "engine_running": False, "report_only": True,
+                "categories": [], "note": "Docker is not installed (no docker command on PATH)."}
+    rc, out = run([exe, "system", "df", "--format", "{{json .}}"], 60)
+    if rc != 0:
+        return {"docker": True, "engine_running": False, "report_only": True, "categories": [],
+                "note": "Docker is installed but its engine is not running — start Docker Desktop "
+                        "to see and reclaim its disk usage. " + (out or "").strip()[:160]}
+    df = {r.get("Type", ""): r for r in _json_lines(out)}
+    _, dang_out = run([exe, "images", "--filter", "dangling=true", "--format", "{{json .}}"], 60)
+    dangling = _json_lines(dang_out)
+    _, ps_out = run([exe, "ps", "-a", "--filter", "status=exited", "--filter", "status=created",
+                     "--format", "{{json .}}"], 60)
+    stopped = _json_lines(ps_out)
+    build = df.get("Build Cache", {})
+    images = df.get("Images", {})
+    cats = [
+        {"key": "dangling_images", "label": "Dangling images",
+         "detail": f"{len(dangling)} untagged image layer set(s) left behind by rebuilds",
+         "count": len(dangling), "bytes": sum(_docker_size(d.get("Size")) for d in dangling),
+         "command": "docker image prune -f", "items": [d.get("ID", "") for d in dangling][:50]},
+        {"key": "build_cache", "label": "Build cache",
+         "detail": f"Reclaimable: {build.get('Reclaimable', '0B')}",
+         "count": int(build.get("TotalCount") or 0) if str(build.get("TotalCount", "")).isdigit() else 0,
+         "bytes": _docker_size(build.get("Reclaimable", "0B").split(" ")[0]),
+         "command": "docker builder prune -f", "items": []},
+        {"key": "stopped_containers", "label": "Stopped containers",
+         "detail": f"{len(stopped)} container(s) not running",
+         "count": len(stopped), "bytes": 0,
+         "command": "docker container prune -f",
+         "items": [f"{c.get('Names', '')} ({c.get('Image', '')}) — {c.get('Status', '')}" for c in stopped][:50]},
+    ]
+    for c in cats:
+        c["bytes_fmt"] = format_bytes(c["bytes"]) if c["bytes"] else "—"
+    return {"docker": True, "engine_running": True, "report_only": False, "categories": cats,
+            "images_total": images.get("Size", ""), "images_reclaimable": images.get("Reclaimable", ""),
+            "system_prune_all": {
+                "command": "docker system prune -a -f",
+                "warning": "Removes EVERY image not used by a container (including tagged model and "
+                           "base images you will have to pull again), all stopped containers, unused "
+                           "networks and the build cache. Volumes are not touched."},
+            "note": "Each category runs Docker's own scoped prune command. Volumes are never pruned."}

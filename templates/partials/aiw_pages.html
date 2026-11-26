@@ -142,4 +142,24 @@
                         <div id="aiw-pkg-result" class="aiw-result"></div>
                     </div>
                 </div>
+
+                <!-- #8 Docker reclaimer -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F433; Docker Disk Usage</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-docker-scan" onclick="App.aiwDockerScan()">&#x1F50D; Scan</button>
+                            <button class="btn btn-danger" id="btn-aiw-docker-prune" onclick="App.aiwDockerPrune()" disabled>&#x1F5D1; Prune selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Each category runs Docker&rsquo;s own scoped prune command (e.g. <code>docker image prune</code>).
+                            Volumes are never pruned. The blanket <code>docker system prune -a</code> is offered only behind its own
+                            separate opt-in.
+                        </div>
+                        <div id="aiw-docker-list"><div class="aiw-empty">Press <strong>Scan</strong>.</div></div>
+                        <div id="aiw-docker-result" class="aiw-result"></div>
+                    </div>
+                </div>
             </div>

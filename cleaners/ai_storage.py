@@ -241,3 +241,63 @@ def clean_package_caches(keys, report, confirm=False, run=None):
                  {"bytes": total, "regenerates": True})
     return {"status": "ok", "results": results, "bytes": total, "bytes_fmt": format_bytes(total),
             "log_id": (op or {}).get("id", "")}, 200
+
+
+
+# ─── #8 Docker: scoped prune of SELECTED categories ────────────
+DOCKER_PRUNE = {
+    "dangling_images": ["image", "prune", "-f"],
+    "build_cache": ["builder", "prune", "-f"],
+    "stopped_containers": ["container", "prune", "-f"],
+}
+DOCKER_SYSTEM_PRUNE_ALL = ["system", "prune", "-a", "-f"]
+
+
+def _reclaimed(out):
+    import re
+    from scanners.ai_storage import _docker_size
+    m = re.search(r"Total reclaimed space:\s*([\d.]+\s*[kKMGT]?B)", out or "")
+    return _docker_size(m.group(1).replace(" ", "")) if m else 0
+
+
+def docker_prune(categories, report, confirm=False, opt_in_system_prune_all=False, run=None):
+    """Run Docker's own prune for each SELECTED category. A blanket
+    `docker system prune -a` runs only with its own explicit opt-in flag."""
+    from scanners.network import run_cmd
+    run = run or run_cmd
+    if not confirm:
+        return _confirm_required("categories")
+    if not report or not report.get("engine_running"):
+        return {"status": "error", "message": "Docker's engine is not running (or the report is "
+                                              "stale) — nothing can be pruned. Scan again."}, 400
+    cats = [c for c in (categories or []) if c]
+    if "system_prune_all" in cats and not opt_in_system_prune_all:
+        return {"status": "error", "requires": "opt_in_system_prune_all",
+                "message": "`docker system prune -a` needs its own explicit opt-in."}, 400
+    import shutil
+    exe = shutil.which("docker") or "docker"
+    op = activity_log.start("docker_prune")
+    results, total = [], 0
+    for cat in cats:
+        args = DOCKER_SYSTEM_PRUNE_ALL if cat == "system_prune_all" else DOCKER_PRUNE.get(cat)
+        if not args:
+            results.append({"key": cat, "status": "refused", "message": "unknown category"})
+            continue
+        rc, out = run([exe] + args, 900)
+        freed = _reclaimed(out) if rc == 0 else 0
+        total += freed
+        command = "docker " + " ".join(args)
+        results.append({"key": cat, "command": command, "status": "ok" if rc == 0 else "error",
+                        "bytes": freed, "bytes_fmt": format_bytes(freed),
+                        "message": "" if rc == 0 else (out or f"exit {rc}").strip()[:300]})
+        activity_log.add_section(op, command, count=1 if rc == 0 else 0, bytes_freed=freed,
+                                 errors=[] if rc == 0 else [{"path": command, "error": results[-1]["message"]}],
+                                 permanent=True, key=cat, note="Run through Docker's own prune command.")
+        log_activity(f"Docker: `{command}` — {format_bytes(freed)} reclaimed" if rc == 0
+                     else f"Docker: `{command}` failed: {results[-1]['message']}",
+                     "SUCCESS" if rc == 0 else "WARN")
+    activity_log.finish(op, message=f"Docker prune — {format_bytes(total)} reclaimed.")
+    if total:
+        log_undo("permanent", f"Docker prune ({', '.join(cats)})", {"bytes": total})
+    return {"status": "ok", "results": results, "bytes": total, "bytes_fmt": format_bytes(total),
+            "log_id": (op or {}).get("id", "")}, 200

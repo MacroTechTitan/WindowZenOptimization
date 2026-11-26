@@ -86,6 +86,12 @@
                 this._dashGpuTimer = setInterval(() => this.dashGpuRefresh(), 15000);
             }
             if (page === 'aiw-gpu' && !this._aiw.gpu) this.aiwGpuRefresh();
+            // Fast read-only reports load on first visit; the package-cache
+            // scan walks large folders, so it stays on its button.
+            if (page === 'aiw-caches' && !this._aiw.cachesLoaded) {
+                this._aiw.cachesLoaded = true;
+                this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
+            }
         },
 
         // ── #1 GPU & VRAM monitor (read-only) ─────────────────
@@ -318,6 +324,62 @@
                         (r.errors || []).length ? ' — ' + esc(r.errors[0].error) : ''}`).join('<br>'), bad.length ? 'warn' : 'ok');
                 this.showNotification(`Package caches cleared — ${d.bytes_fmt}`, 'success');
                 this.aiwPkgScan();
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        // ── #8 Docker reclaimer (scoped prunes) ───────────────
+        async aiwDockerScan() {
+            const btn = document.getElementById('btn-aiw-docker-scan');
+            const el = document.getElementById('aiw-docker-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            try {
+                const d = await this._aiwGet('/api/docker/report');
+                this._aiw.docker = d;
+                if (d.report_only) { el.innerHTML = this._aiwNote(esc(d.note), 'warn'); this._aiwDockerSel(); return; }
+                el.innerHTML = this._aiwTable([
+                    { label: '', html: c => `<input type="checkbox" class="aiw-docker-pick" value="${esc(c.key)}" onchange="App._aiwDockerSel()">` },
+                    { label: 'Category', html: c => `${esc(c.label)}<span class="aiw-sub">${esc(c.detail)}</span>${
+                        (c.items || []).slice(0, 5).map(i => `<span class="aiw-sub">• ${esc(i)}</span>`).join('')}` },
+                    { label: 'Size', num: true, html: c => esc(c.bytes_fmt) },
+                    { label: 'Command', mono: true, html: c => esc(c.command) },
+                ], d.categories) + `
+                    <div class="aiw-note bad" style="margin-top:12px;">
+                        <label style="cursor:pointer;"><input type="checkbox" id="aiw-docker-allin" onchange="App._aiwDockerSel()">
+                        <strong>Also run <code>${esc(d.system_prune_all.command)}</code></strong> (separate opt-in)</label>
+                        <span class="aiw-sub">${esc(d.system_prune_all.warning)}</span>
+                    </div>
+                    <div class="aiw-sub">${esc(d.note)} Images total ${esc(d.images_total || '—')}, reclaimable ${esc(d.images_reclaimable || '—')}.</div>`;
+                this._aiwDockerSel();
+            } catch (e) {
+                this.showNotification('Docker scan failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwDockerSel() {
+            const btn = document.getElementById('btn-aiw-docker-prune');
+            const allIn = document.getElementById('aiw-docker-allin');
+            if (btn) btn.disabled = !(this._aiwChecked('aiw-docker-pick').length || (allIn && allIn.checked));
+        },
+
+        async aiwDockerPrune() {
+            const cats = this._aiwChecked('aiw-docker-pick');
+            const allIn = document.getElementById('aiw-docker-allin')?.checked;
+            const rows = (this._aiw.docker?.categories || []).filter(c => cats.includes(c.key));
+            if (!rows.length && !allIn) return;
+            const lines = rows.map(c => `  • ${c.label} — ${c.command}`);
+            if (!confirm(`Run these Docker prune commands?\n\n${lines.join('\n') || '  (none)'}\n\nPruned items are permanently removed.`)) return;
+            if (allIn && !confirm(`ALSO run "docker system prune -a -f"?\n\n${this._aiw.docker.system_prune_all.warning}\n\nThis is the blanket prune. Continue?`)) return;
+            if (allIn) cats.push('system_prune_all');
+            const btn = document.getElementById('btn-aiw-docker-prune');
+            const out = document.getElementById('aiw-docker-result');
+            this._aiwBusy(btn, true, 'Pruning…');
+            try {
+                const { data: d } = await this._aiwPost('/api/docker/prune', { categories: cats, confirm: true, opt_in_system_prune_all: !!allIn });
+                if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+                out.innerHTML = this._aiwNote(`✓ ${esc(d.bytes_fmt)} reclaimed.<br>` + d.results.map(r =>
+                    `${esc(r.command || r.key)}: ${r.status === 'ok' ? esc(r.bytes_fmt) : '✗ ' + esc(r.message)}`).join('<br>'),
+                    d.results.some(r => r.status !== 'ok') ? 'warn' : 'ok');
+                this.aiwDockerScan();
             } finally { this._aiwBusy(btn, false); }
         },
 

@@ -75,6 +75,7 @@ OPERATION_LABELS = {
     "hf_cache": "HuggingFace cache removal",
     "ollama_remove": "Ollama model removal",
     "package_cache": "Package cache clear",
+    "docker_prune": "Docker prune",
 }
 
 # Where an item went, by the action the deleter reported.

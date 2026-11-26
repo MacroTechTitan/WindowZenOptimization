@@ -509,3 +509,79 @@ def gpu_processes(nvidia_available=True, run=run_cmd, ps=run_powershell, use_cac
                                  "source": ("nvidia-smi" if nv_has_numbers else
                                             "Windows GPU counter" if counters_ok else "none"),
                                  "note": note}}
+
+
+# ─── #3 GPU contention (advisory only) ─────────────────────────
+# Image-name stems of everyday apps that use the GPU. Matching is by name
+# only; a match is reported ONLY with measured GPU memory or activity.
+CONTENDER_APPS = {
+    "Browser": ("chrome", "msedge", "firefox", "brave", "opera", "opera_gx",
+                "vivaldi", "arc", "msedgewebview2"),
+    "Game launcher": ("steam", "steamwebhelper", "epicgameslauncher",
+                      "epicwebhelper", "battle.net", "eadesktop", "galaxyclient",
+                      "ubisoftconnect", "riotclientservices", "riotclientux",
+                      "xboxpcapp", "gamingservices", "playnite.desktopapp"),
+    "Video call / chat": ("teams", "ms-teams", "zoom", "slack", "discord",
+                          "webex", "skype"),
+    "Streaming / capture": ("obs64", "obs32", "obs", "streamlabs", "xsplit.core",
+                            "nvidia share", "nvidia overlay", "gamebar",
+                            "medal", "action"),
+    "Media": ("vlc", "mpc-hc64", "potplayermini64", "spotify", "netflix"),
+}
+CONTENDER_MIN_VRAM = 64 * 1024 * 1024        # below this, not worth mentioning
+
+
+def _contender_category(name):
+    s = stem(name)
+    for cat, stems in CONTENDER_APPS.items():
+        if s in stems:
+            return cat
+    return None
+
+
+def contention(report):
+    """Which non-AI apps share the GPU with compute work, from a
+    gpu_status(include_processes=True) report. Advisory only — no action."""
+    from core.processes import own_pids
+    own = own_pids()           # the app and its own WebView2 are never contenders
+    rows = [r for r in (report.get("processes") or []) if r["pid"] not in own]
+    measured = (report.get("per_process_vram") or {}).get("available", False)
+    compute = [r for r in rows if r.get("compute")]
+    by_app = {}
+    for r in rows:
+        cat = _contender_category(r["name"])
+        if not cat:
+            continue
+        vram, util = r.get("vram_bytes") or 0, r.get("gpu_util") or 0
+        if vram < CONTENDER_MIN_VRAM and util <= 0:
+            continue               # running, but not measurably on the GPU
+        key = stem(r["name"])
+        a = by_app.setdefault(key, {"name": r["name"], "category": cat, "pids": [],
+                                    "vram_bytes": 0, "gpu_util": 0.0})
+        a["pids"].append(r["pid"])
+        a["vram_bytes"] += vram
+        a["gpu_util"] = round(a["gpu_util"] + util, 1)
+    contenders = sorted(by_app.values(), key=lambda a: (a["vram_bytes"], a["gpu_util"]), reverse=True)
+    for a in contenders:
+        a["vram_fmt"] = format_bytes(a["vram_bytes"]) if a["vram_bytes"] else "—"
+
+    if not report.get("has_gpu"):
+        message = report.get("empty_state") or EMPTY_STATE
+    elif not measured:
+        message = ("Per-process GPU data is not available on this machine, so contention "
+                   "cannot be measured.")
+    elif not compute:
+        message = ("No compute work is on the GPU right now. Run this check while your job "
+                   "is running." + (" Apps currently using the GPU are listed for reference."
+                                    if contenders else ""))
+    elif contenders:
+        message = ("These apps are using the GPU alongside your compute work: "
+                   + ", ".join(f"{a['name']} ({a['vram_fmt']})" for a in contenders[:6])
+                   + ". Closing them frees VRAM and GPU time for the job.")
+    else:
+        message = "No everyday apps are competing with your compute work for the GPU."
+    return {"compute_present": bool(compute),
+            "compute_processes": [{"name": r["name"], "pid": r["pid"],
+                                   "label": r.get("ai_label") or "compute engine"} for r in compute],
+            "contenders": contenders, "measured": measured,
+            "message": message, "advisory_only": True}

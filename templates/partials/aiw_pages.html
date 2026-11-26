@@ -24,6 +24,23 @@
                     </div>
                 </div>
 
+                <!-- #3 GPU contention (advisory) -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F6A6; GPU Contention Check</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-contention" onclick="App.aiwContention()">&#x1F50D; Check now</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Advisory only. Shows everyday apps (browsers, game launchers, video calls, capture tools)
+                            that are measurably using the GPU while compute work is running. Nothing is closed for you.
+                        </div>
+                        <div id="aiw-contention"><div class="aiw-empty">Run it while your job is running.</div></div>
+                    </div>
+                </div>
+
                 <!-- #2 VRAM reclaimer -->
                 <div class="panel" style="margin-top:16px;">
                     <div class="panel-header">

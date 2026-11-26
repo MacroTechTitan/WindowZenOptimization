@@ -144,6 +144,27 @@
                 : this._aiwEmpty('No process is using GPU memory right now.'));
         },
 
+        // ── #3 GPU contention (advisory) ──────────────────────
+        async aiwContention() {
+            const btn = document.getElementById('btn-aiw-contention');
+            const el = document.getElementById('aiw-contention');
+            this._aiwBusy(btn, true, 'Checking…');
+            try {
+                const d = await this._aiwGet('/api/gpu/contention');
+                const tone = d.compute_present && d.contenders.length ? 'warn' : (d.compute_present ? 'ok' : '');
+                const compute = d.compute_processes.length
+                    ? `<div class="aiw-sub" style="margin-bottom:8px;">Compute work seen: ${d.compute_processes.map(c => esc(c.name) + ' (' + esc(c.label) + ')').join(', ')}</div>` : '';
+                el.innerHTML = this._aiwNote(esc(d.message), tone) + compute + this._aiwTable([
+                    { label: 'App', html: r => `${esc(r.name)} <span class="aiw-sub">${r.pids.length} process(es)</span>` },
+                    { label: 'Type', html: r => esc(r.category) },
+                    { label: 'VRAM', num: true, html: r => esc(r.vram_fmt) },
+                    { label: 'GPU %', num: true, html: r => esc(r.gpu_util) },
+                ], d.contenders);
+            } catch (e) {
+                this.showNotification('Contention check failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #2 VRAM reclaimer (confirm-per-process) ───────────
         async aiwVramList() {
             const btn = document.getElementById('btn-aiw-vram-list');

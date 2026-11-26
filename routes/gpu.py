@@ -9,7 +9,7 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from cleaners.processes import terminate, vram_holders
-from scanners.gpu import gpu_status
+from scanners.gpu import gpu_status, contention
 
 bp = Blueprint("gpu", __name__)
 
@@ -30,6 +30,12 @@ def api_gpu_status():
                         "empty_state": "GPU information could not be read on this machine "
                                        "— CPU/RAM features still apply.",
                         "error": str(e), "read_only": True})
+
+
+# ─── #3 GPU contention (advisory) ──────────────────────────────
+@bp.route("/api/gpu/contention")
+def api_gpu_contention():
+    return jsonify(contention(gpu_status(include_processes=True)))
 
 
 # ─── #2 VRAM reclaimer ─────────────────────────────────────────

@@ -351,4 +351,23 @@
                         <div id="aiw-procs"><div class="aiw-empty">Loading&hellip;</div></div>
                     </div>
                 </div>
+
+                <!-- #17 Disk-fills-mid-run guard -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F6A8; Disk-Full Guard</span>
+                        <div class="btn-group">
+                            <button class="btn btn-outline" onclick="App.aiwDiskLoad()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            A full disk kills a long run when it next writes a checkpoint. Pick the drive your run writes to and a
+                            threshold; while watching, the app alerts you <strong>before</strong> it fills (also when the fill
+                            rate says it will hit the threshold within 15 minutes). <strong>It only alerts &mdash; nothing is deleted.</strong>
+                            The watch stops when you stop it or close the app.
+                        </div>
+                        <div id="aiw-disk"><div class="aiw-empty">Loading&hellip;</div></div>
+                    </div>
+                </div>
             </div>

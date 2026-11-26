@@ -93,7 +93,7 @@
                 this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
             }
             if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
-            if (page === 'aiw-workload') this.aiwAiProcs();
+            if (page === 'aiw-workload') { this.aiwAiProcs(); this.aiwDiskLoad(); }
             if (page === 'aiw-session') {
                 this.aiwPowerLoad();
                 // Surface anything still suspended (e.g. after a crash) right away.
@@ -131,6 +131,66 @@
         _aiwFlags(flags) {
             return (flags || []).map(f => `<div style="display:flex;gap:10px;align-items:baseline;margin:6px 0;">
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
+        },
+
+        // ── #17 Disk-full guard (alert only) ──────────────────
+        _aiwDiskRender(d) {
+            const el = document.getElementById('aiw-disk');
+            if (!el) return;
+            const w = d.watch || {};
+            const watching = w.watching ? this._aiwNote(
+                `${this._aiwFlag(w.level || 'good')} <strong>Watching ${esc(w.drive)}</strong> since ${esc(w.started_at)} — alert at ${esc(w.threshold_fmt)} free.<br>` +
+                `${esc(w.message || '')}<br><span class="aiw-sub">Free ${esc(w.free_fmt)} · ${esc(w.rate_fmt)} · threshold in ${esc(w.eta_threshold)} · full in ${esc(w.eta_full)} · checked ${esc(w.last_check || '—')}</span>` +
+                `<div class="aiw-actions"><button class="btn btn-outline" onclick="App.aiwDiskStop()">⏹ Stop watching</button></div>`,
+                w.level === 'low' ? 'bad' : (w.level === 'watch' ? 'warn' : 'ok')) : '';
+            el.innerHTML = watching + this._aiwTable([
+                { label: 'Drive', html: x => `${esc(x.drive)} <span class="aiw-sub">${esc(x.fstype)}</span>` },
+                { label: 'Free', num: true, html: x => esc(x.free_fmt) },
+                { label: 'Size', num: true, html: x => esc(x.total_fmt) },
+                { label: 'Used', num: true, html: x => esc(x.percent_used) + '%' },
+                { label: '', html: x => `<button class="btn btn-outline" style="padding:4px 10px;font-size:11px;" onclick="App.aiwDiskWatch('${esc(x.drive)}')">👁 Watch</button>` },
+            ], d.drives) + `<div class="aiw-actions">
+                    <span class="aiw-sub" style="display:inline;">Alert when free space drops to</span>
+                    <input type="number" id="aiw-disk-gb" class="aiw-input" value="${w.threshold_gb || 10}" min="0.1" step="1" style="width:70px;"> <span class="aiw-sub" style="display:inline;">GB or</span>
+                    <input type="number" id="aiw-disk-pct" class="aiw-input" value="${w.threshold_pct != null ? w.threshold_pct : 5}" min="0" max="50" style="width:60px;"> <span class="aiw-sub" style="display:inline;">% of the drive (whichever is larger)</span>
+                </div>`;
+        },
+
+        async aiwDiskLoad() {
+            try {
+                const d = await this._aiwGet('/api/disk-guard');
+                this._aiw.disk = d;
+                this._aiwDiskRender(d);
+            } catch (e) { /* ignore */ }
+        },
+
+        async aiwDiskWatch(drive) {
+            const threshold_gb = parseFloat(document.getElementById('aiw-disk-gb')?.value || '10');
+            const threshold_pct = parseFloat(document.getElementById('aiw-disk-pct')?.value || '5');
+            const { data: d } = await this._aiwPost('/api/disk-guard/watch', { drive, threshold_gb, threshold_pct });
+            if (d.status !== 'ok') { this.showNotification(d.message || 'Could not start the watch', 'error'); return; }
+            this.showNotification(`Watching ${drive} — alert at ${d.watch.threshold_fmt} free`, 'success');
+            this._aiwLastAlert = d.watch.alert_seq || 0;
+            this.aiwDiskLoad();
+        },
+
+        async aiwDiskStop() {
+            await this._aiwPost('/api/disk-guard/stop', {});
+            this.aiwDiskLoad();
+        },
+
+        // Global poll: alerts reach the user on any page while a watch runs.
+        async _aiwDiskPoll() {
+            try {
+                const d = await this._aiwGet('/api/disk-guard');
+                const w = d.watch || {};
+                if (w.watching && (w.alert_seq || 0) > (this._aiwLastAlert || 0)) {
+                    const last = (w.alerts || [])[w.alerts.length - 1];
+                    this._aiwLastAlert = w.alert_seq;
+                    if (last) this.showNotification(`⚠ ${last.message}`, last.level === 'low' ? 'error' : 'warning');
+                }
+                if (this.currentPage === 'aiw-workload') this._aiwDiskRender(d);
+            } catch (e) { /* server busy or closed */ }
         },
 
         // ── #16 AI processes right now (report only) ──────────
@@ -903,6 +963,11 @@
             }
         },
     });
+
+    // Disk-guard alerts must reach the user on any page, so this one poll is
+    // global. It is a cheap read; the first check also catches a watch that
+    // was started before a page reload.
+    setInterval(() => App._aiwDiskPoll(), 10000);
 
     // Hook page switches without editing app.js's showPage.
     const baseShowPage = App.showPage;

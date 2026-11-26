@@ -100,6 +100,10 @@ app.register_blueprint(posture_bp)
 from routes.license import bp as license_bp
 app.register_blueprint(license_bp)
 
+# ─── v1.3 AI Workstation ──────────────────────────────────────
+from routes.gpu import bp as gpu_bp
+app.register_blueprint(gpu_bp)
+
 
 if __name__ == "__main__":
     scheduler.start()

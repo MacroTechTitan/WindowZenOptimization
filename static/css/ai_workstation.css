@@ -1,0 +1,52 @@
+/* v1.3 AI Workstation pages. Reuses the theme variables from style.css. */
+.aiw-note {
+    margin-bottom: 14px; padding: 11px 13px; border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.8;
+    color: var(--text-secondary);
+    background: rgba(6,182,212,0.07); border: 1px solid rgba(6,182,212,0.25);
+}
+.aiw-note.warn { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); }
+.aiw-note.ok   { background: rgba(16,185,129,0.07); border-color: rgba(16,185,129,0.25); }
+.aiw-note.bad  { background: rgba(239,68,68,0.07);  border-color: rgba(239,68,68,0.3); }
+.aiw-empty {
+    text-align: center; color: var(--text-muted); padding: 22px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+}
+.aiw-section { margin-bottom: 16px; }
+.aiw-section-title {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--text-muted); margin: 4px 0 8px;
+}
+.aiw-table-wrap { border: 1px solid var(--border-color); border-radius: 8px; overflow-x: auto; }
+.aiw-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.aiw-table th {
+    text-align: left; padding: 8px 10px; font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--text-muted); background: var(--bg-tertiary); white-space: nowrap;
+}
+.aiw-table td { padding: 8px 10px; border-top: 1px solid var(--border-color); vertical-align: top; }
+.aiw-table td.num, .aiw-table th.num { text-align: right; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.aiw-table td.mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+.aiw-table tr.aiw-muted td { color: var(--text-muted); }
+.aiw-sub { display: block; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+.aiw-flag {
+    display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 10px;
+    font-family: 'JetBrains Mono', monospace; letter-spacing: 0.5px; white-space: nowrap;
+}
+.aiw-flag.good, .aiw-flag.pass { background: rgba(16,185,129,0.15); color: var(--accent-green); }
+.aiw-flag.watch, .aiw-flag.warn { background: rgba(245,158,11,0.15); color: var(--accent-yellow); }
+.aiw-flag.low, .aiw-flag.fail { background: rgba(239,68,68,0.15); color: var(--accent-red); }
+.aiw-flag.info, .aiw-flag.unknown { background: rgba(148,163,184,0.15); color: var(--text-secondary); }
+.aiw-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.aiw-card { padding: 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-tertiary); }
+.aiw-card-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.aiw-meter { height: 6px; background: var(--bg-primary); border-radius: 3px; overflow: hidden; margin: 8px 0 4px; }
+.aiw-meter > div { height: 100%; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-blue, #3b82f6)); }
+.aiw-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+.aiw-kv span:nth-child(odd) { color: var(--text-muted); }
+.aiw-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.aiw-input {
+    padding: 6px 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color);
+    border-radius: 6px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; font-size: 11px;
+}
+.aiw-result { margin-top: 10px; }

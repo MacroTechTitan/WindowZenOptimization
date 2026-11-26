@@ -1,0 +1,26 @@
+            <!-- ═══ v1.3 AI WORKSTATION PAGES ═══════════════════════════════
+                 Report first; every action is user-selected and confirmed. -->
+
+            <!-- GPU & VRAM (Group A: #1–#4) -->
+            <div class="page" id="page-aiw-gpu">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F3AE; GPU &amp; VRAM</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-gpu-refresh" onclick="App.aiwGpuRefresh()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            &#x1F4D6; <strong style="color:var(--accent-cyan);">Read-only.</strong>
+                            Every GPU Windows can see — NVIDIA, AMD, Intel or integrated. Detail depth depends on
+                            the vendor and is stated per GPU. Refreshes only when you ask.
+                        </div>
+                        <div id="aiw-gpu-cards"><div class="aiw-empty">Press <strong>Refresh</strong>.</div></div>
+                        <div class="aiw-section" style="margin-top:16px;">
+                            <div class="aiw-section-title">Processes using GPU memory</div>
+                            <div id="aiw-gpu-procs"><div class="aiw-empty">—</div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>

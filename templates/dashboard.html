@@ -70,6 +70,7 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/static/branding/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/branding/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/ai_workstation.css">
     <style>
         html, body { background: #0a0f1e !important; }
         #_entry_overlay {
@@ -182,6 +183,7 @@
                 <span class="icon">&#x1F916;</span>
                 <span>AI Storage</span>
             </div>
+{% include "partials/aiw_nav.html" %}
             <div class="nav-item" data-page="speedup">
                 <span class="icon">&#x1F680;</span>
                 <span>Speed Up</span>
@@ -373,6 +375,8 @@
                         Learn More &#x2192;
                     </a>
                 </div>
+
+{% include "partials/aiw_dashboard_gpu.html" %}
 
                 <!-- Health Score Panel -->
                 <div class="panel" style="margin-bottom: 16px;">
@@ -753,6 +757,8 @@
                     </div>
                 </div>
             </div>
+
+{% include "partials/aiw_pages.html" %}
 
             <!-- INTERNET OPTIMIZER PAGE -->
             <div class="page" id="page-internet">
@@ -3280,6 +3286,7 @@ Website: <a href="https://legal.macrotechtitan.com" style="color: var(--accent-c
 
     <script>window.__initialPage = "{{ initial_page|default('dashboard') }}";</script>
     <script src="/static/js/app.js"></script>
+    <script src="/static/js/ai_workstation.js"></script>
     <script>
         (function() {
             var breakTimerSeconds = 40 * 60;

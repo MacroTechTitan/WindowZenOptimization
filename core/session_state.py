@@ -41,6 +41,8 @@ def update(key, value):
         except (OSError, ValueError):
             data = {}
         if value is None:
+            if key not in data:
+                return data          # nothing to remove: never create/touch the file
             data.pop(key, None)
         else:
             data[key] = value

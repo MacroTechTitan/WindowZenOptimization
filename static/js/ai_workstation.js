@@ -93,7 +93,11 @@
                 this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
             }
             if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
-            if (page === 'aiw-session') this.aiwPowerLoad();
+            if (page === 'aiw-session') {
+                this.aiwPowerLoad();
+                // Surface anything still suspended (e.g. after a crash) right away.
+                this._aiwGet('/api/quiet/candidates').then(d => { this._aiw.quiet = d; this._aiwQuietActive(d.suspended); }).catch(() => {});
+            }
         },
 
         // ── #9 Dataset sprawl (report only) ───────────────────
@@ -120,6 +124,67 @@
                 clearInterval(this[key]); this[key] = null;
                 onDone(d);
             }, ms || 1200);
+        },
+
+        // ── #13 Quiet mode (suspend, never kill) ──────────────
+        _aiwQuietActive(list) {
+            const el = document.getElementById('aiw-quiet-active');
+            if (!el) return;
+            el.innerHTML = (list && list.length)
+                ? this._aiwNote(`⏸ <strong>${list.length} process(es) suspended</strong>: ${
+                    [...new Set(list.map(s => s.name))].map(esc).join(', ')} — press <strong>Resume all</strong> when your run is done.`, 'warn')
+                : '';
+        },
+
+        async aiwQuietList() {
+            const btn = document.getElementById('btn-aiw-quiet-list');
+            const el = document.getElementById('aiw-quiet-list');
+            this._aiwBusy(btn, true, 'Listing…');
+            try {
+                const d = await this._aiwGet('/api/quiet/candidates');
+                this._aiw.quiet = d;
+                this._aiwQuietActive(d.suspended);
+                el.innerHTML = this._aiwNote(esc(d.note)) + this._aiwTable([
+                    { label: '', html: a => `<input type="checkbox" class="aiw-quiet-pick" value="${esc(a.name)}" onchange="App._aiwQuietSel()">` },
+                    { label: 'App', html: a => `${esc(a.name)} <span class="aiw-sub">${a.count} process(es)</span>` },
+                    { label: 'In RAM', num: true, html: a => esc(a.rss_fmt) },
+                ], d.apps);
+                this._aiwQuietSel();
+            } catch (e) {
+                this.showNotification('Could not list apps', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwQuietSel() {
+            const btn = document.getElementById('btn-aiw-quiet-go');
+            if (btn) btn.disabled = this._aiwChecked('aiw-quiet-pick').length === 0;
+        },
+
+        async aiwQuietSuspend() {
+            const names = this._aiwChecked('aiw-quiet-pick');
+            const apps = (this._aiw.quiet?.apps || []).filter(a => names.includes(a.name));
+            if (!apps.length) return;
+            if (!confirm(`Suspend these apps until you resume them?\n\n${apps.map(a => `  • ${a.name} (${a.count} process(es))`).join('\n')}\n\n` +
+                         `They are paused, not closed — no work is lost. Their windows will not respond until resumed. ` +
+                         `They are resumed automatically when this app closes.`)) return;
+            const tokens = apps.flatMap(a => a.tokens);
+            const out = document.getElementById('aiw-quiet-result');
+            const { data: d } = await this._aiwPost('/api/quiet/suspend', { tokens, confirm: true });
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+            out.innerHTML = this._aiwNote(`⏸ Suspended ${d.suspended.length} process(es).` +
+                (d.errors.length ? `<br>${d.errors.length} could not be suspended (access denied or exited).` : ''), d.errors.length ? 'warn' : 'ok');
+            this.aiwQuietList();
+        },
+
+        async aiwQuietResume() {
+            const { data: d } = await this._aiwPost('/api/quiet/resume', { confirm: true });
+            const out = document.getElementById('aiw-quiet-result');
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Failed.'), 'bad'); return; }
+            out.innerHTML = this._aiwNote(d.resumed.length || d.gone.length
+                ? `▶ Resumed ${d.resumed.length} process(es)${d.gone.length ? `; ${d.gone.length} had already exited` : ''}.`
+                : 'Nothing was suspended.', 'ok');
+            this._aiwQuietActive(d.still_suspended);
+            if (this._aiw.quiet) this.aiwQuietList();
         },
 
         // ── #12 Power plan (reversible) ───────────────────────

@@ -79,6 +79,7 @@ OPERATION_LABELS = {
     "run_outputs": "Training run-output removal",
     "ram_trim": "Inactive memory trimmed",
     "power_plan": "Power plan change",
+    "quiet_mode": "Quiet mode",
 }
 
 # Where an item went, by the action the deleter reported.

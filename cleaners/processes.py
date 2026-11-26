@@ -356,3 +356,154 @@ def trim_ram(tokens, allowed_tokens, confirm=False, standby=False,
     return {"status": "ok", "trimmed": trimmed, "bytes": freed, "bytes_fmt": format_bytes(freed),
             "refused": refused, "errors": errors, "standby": standby_result,
             "note": RAM_TRIM_NOTE, "log_id": (op or {}).get("id", "")}, 200
+
+
+# ─── #13 Background-app quiet mode (SUSPEND, never kill) ───────
+QUIET_KEY = "quiet_suspended"
+
+
+def quiet_candidates(limit=60):
+    """User-session apps that may be suspended, grouped by image name.
+
+    Excluded entirely: protected processes (system, this app and its tree,
+    session 0, other users) and recognised AI tools — quieting the machine
+    must never pause the work it is quieting it for.
+    """
+    from core import session_state
+    own, me = own_pids(), current_user()
+    groups = {}
+    for p in psutil.process_iter(["name"]):
+        try:
+            name = p.info["name"] or ""
+        except (psutil.Error, OSError):
+            continue
+        if protection_reason(p, own, me):
+            continue
+        try:
+            cmd = p.cmdline()
+        except (psutil.Error, OSError):
+            cmd = None
+        if ai_label(name, cmd)[0]:
+            continue
+        info = describe(p)
+        if not info["token"]:
+            continue
+        g = groups.setdefault(name.lower(), {"name": name, "tokens": [], "pids": [], "rss": 0})
+        g["tokens"].append(info["token"])
+        g["pids"].append(info["pid"])
+        g["rss"] += info["rss"] or 0
+    rows = sorted(groups.values(), key=lambda g: g["rss"], reverse=True)[:limit]
+    for g in rows:
+        g["rss_fmt"] = format_bytes(g["rss"])
+        g["count"] = len(g["pids"])
+    return {"apps": rows, "suspended": session_state.get(QUIET_KEY) or []}
+
+
+def quiet_suspend(tokens, allowed_tokens, confirm=False):
+    """Suspend the selected processes. Each is RECORDED before it is
+    suspended, so a crash can never leave a process frozen and forgotten."""
+    from core import session_state
+    if not confirm:
+        return {"status": "error", "requires": "confirm",
+                "message": "Explicit confirmation required: send confirm=true."}, 400
+    tokens = [t for t in (tokens or []) if t]
+    if not tokens:
+        return {"status": "error", "message": "No apps selected."}, 400
+    own, me = own_pids(), current_user()
+    record = list(session_state.get(QUIET_KEY) or [])
+    known = {r["token"] for r in record}
+    suspended, refused, errors = [], [], []
+    for token in tokens:
+        if token not in allowed_tokens:
+            refused.append({"token": token, "reason": "not in the current list — refresh first"})
+            continue
+        proc, why = resolve_token(token)
+        if proc is None:
+            refused.append({"token": token, "reason": why})
+            continue
+        reason = protection_reason(proc, own, me)
+        if reason:
+            refused.append({"token": token, "reason": reason})
+            continue
+        entry = {"token": token, "pid": proc.pid, "name": proc.name()}
+        if token not in known:
+            record.append(entry)
+            known.add(token)
+            session_state.update(QUIET_KEY, record)       # record BEFORE suspending
+        try:
+            proc.suspend()
+            suspended.append(entry)
+        except psutil.AccessDenied:
+            errors.append({**entry, "message": "access denied"})
+        except psutil.NoSuchProcess:
+            errors.append({**entry, "message": "already exited"})
+    # Drop anything we recorded but failed to suspend.
+    failed = {e["token"] for e in errors}
+    record = [r for r in record if r["token"] not in failed]
+    session_state.update(QUIET_KEY, record or None)
+    op = activity_log.start("quiet_mode", "Quiet mode — apps suspended")
+    activity_log.add_section(op, "Suspended (not closed)", count=len(suspended),
+                             items=[{"path": f"{s['name']} (PID {s['pid']})", "bytes": 0,
+                                     "action": "suspended", "destination": "Suspended"} for s in suspended],
+                             skipped=[{"path": r["token"], "reason": r["reason"]} for r in refused],
+                             errors=[{"path": e["name"], "error": e["message"]} for e in errors],
+                             note="Resume from AI Workstation → Compute Session, from Undo, or by closing the app.")
+    activity_log.finish(op, message=f"{len(suspended)} process(es) suspended.")
+    if suspended:
+        names = sorted({s["name"] for s in suspended})
+        log_activity(f"Quiet mode: suspended {len(suspended)} process(es): {', '.join(names)}", "SUCCESS")
+        log_undo("quiet_mode", f"Quiet mode: suspended {', '.join(names)}",
+                 {"processes": suspended, "revert": "resume"})
+    return {"status": "ok", "suspended": suspended, "refused": refused, "errors": errors,
+            "log_id": (op or {}).get("id", "")}, 200
+
+
+def quiet_resume(confirm=False, only_tokens=None):
+    """Resume everything quiet mode suspended (or just ``only_tokens``).
+    A process whose PID now belongs to another program is left alone."""
+    from core import session_state
+    if not confirm:
+        return {"status": "error", "requires": "confirm",
+                "message": "Explicit confirmation required: send confirm=true."}, 400
+    record = list(session_state.get(QUIET_KEY) or [])
+    if not record:
+        return {"status": "ok", "resumed": [], "gone": [], "errors": [], "still_suspended": []}, 200
+    wanted = set(only_tokens) if only_tokens else None
+    resumed, gone, errors, keep = [], [], [], []
+    for r in record:
+        if wanted is not None and r["token"] not in wanted:
+            keep.append(r)
+            continue
+        proc, why = resolve_token(r["token"])
+        if proc is None:
+            gone.append({**r, "reason": why})
+            continue
+        try:
+            proc.resume()
+            resumed.append(r)
+        except psutil.NoSuchProcess:
+            gone.append({**r, "reason": "already exited"})
+        except (psutil.Error, OSError) as e:
+            errors.append({**r, "message": str(e)})
+            keep.append(r)
+    session_state.update(QUIET_KEY, keep or None)
+    if resumed or gone:
+        log_activity(f"Quiet mode: resumed {len(resumed)} process(es)"
+                     + (f"; {len(gone)} had already exited" if gone else ""), "SUCCESS")
+        op = activity_log.start("quiet_mode", "Quiet mode — apps resumed")
+        activity_log.add_section(op, "Resumed", count=len(resumed),
+                                 items=[{"path": f"{r['name']} (PID {r['pid']})", "bytes": 0,
+                                         "action": "resumed", "destination": "Resumed"} for r in resumed],
+                                 skipped=[{"path": g["name"], "reason": g["reason"]} for g in gone],
+                                 errors=[{"path": e["name"], "error": e["message"]} for e in errors])
+        activity_log.finish(op, message=f"{len(resumed)} process(es) resumed.")
+    return {"status": "ok", "resumed": resumed, "gone": gone, "errors": errors,
+            "still_suspended": keep}, 200
+
+
+def resume_all_on_exit():
+    """atexit hook: never leave an app frozen after WindowZen closes."""
+    try:
+        quiet_resume(confirm=True)
+    except Exception:
+        pass

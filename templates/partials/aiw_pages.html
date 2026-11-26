@@ -267,4 +267,27 @@
                         <div id="aiw-power-result" class="aiw-result"></div>
                     </div>
                 </div>
+
+                <!-- #13 Background-app quiet mode -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F910; Quiet Mode (pause background apps)</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-quiet-list" onclick="App.aiwQuietList()">&#x1F50D; List apps</button>
+                            <button class="btn btn-danger" id="btn-aiw-quiet-go" onclick="App.aiwQuietSuspend()" disabled>&#x23F8; Suspend selected&hellip;</button>
+                            <button class="btn btn-outline" id="btn-aiw-quiet-resume" onclick="App.aiwQuietResume()">&#x25B6; Resume all</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Pauses (suspends) background apps you pick for the length of a run so they stop taking CPU time,
+                            then resumes them. <strong>Nothing is closed</strong> and no work is lost. Windows system processes,
+                            this app and AI tools are never listed. Suspended apps are resumed automatically when this app closes,
+                            and from the Undo log.
+                        </div>
+                        <div id="aiw-quiet-active"></div>
+                        <div id="aiw-quiet-list"><div class="aiw-empty">Press <strong>List apps</strong>.</div></div>
+                        <div id="aiw-quiet-result" class="aiw-result"></div>
+                    </div>
+                </div>
             </div>

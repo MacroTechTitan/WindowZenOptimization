@@ -882,7 +882,7 @@ def find_run_outputs(roots):
             b, n, newest, evidence = _run_dir_facts(path)
             if not n:
                 continue
-            age_days = int((now - newest) // 86400) if newest else None
+            age_days = max(0, int((now - newest) // 86400)) if newest else None
             generic = d.lower() in _GENERIC_RUN_NAMES and not evidence
             found.append({"id": os.path.normcase(os.path.abspath(path)), "path": path, "name": d,
                           "parent": dirpath, "bytes": b, "bytes_fmt": format_bytes(b), "files": n,

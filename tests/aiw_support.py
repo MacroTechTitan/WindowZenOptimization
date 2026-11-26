@@ -99,6 +99,9 @@ def spawn_dummy(hold_mb=0, seconds=120):
             f"time.sleep({int(seconds)})\n")
     launcher = ("import subprocess, sys\n"
                 f"p = subprocess.Popen([sys.executable, '-c', {code!r}], "
+                # Never inherit the launcher's captured pipes, or run() below
+                # would wait for the dummy to exit.
+                "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, "
                 "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))\n"
                 "print(p.pid)\n")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -115,6 +118,22 @@ def spawn_dummy(hold_mb=0, seconds=120):
             break
         time.sleep(0.2)
     return Dummy(pid)
+
+
+def spawn_ping(seconds=120):
+    """A throwaway NON-AI process (ping.exe to localhost), for quiet-mode
+    tests: python dummies are AI tools and are never quiet-mode candidates.
+    Launched through an intermediate so it is not the test's child."""
+    launcher = ("import subprocess\n"
+                f"p = subprocess.Popen(['ping', '-n', '{int(seconds)}', '127.0.0.1'], "
+                "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, "
+                "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))\n"
+                "print(p.pid)\n")
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    out = subprocess.run([sys.executable, "-c", launcher], capture_output=True,
+                         text=True, timeout=30, creationflags=flags)
+    time.sleep(0.5)
+    return Dummy(int(out.stdout.strip()))
 
 
 def reap(dummy):

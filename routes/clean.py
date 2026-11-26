@@ -405,6 +405,13 @@ def api_undo():
                     return jsonify({"status": "error", "message": payload.get("message", "")}), code
                 msg = f"Undo: {payload.get('message', '')}"
                 log_activity(msg, "SUCCESS")
+            elif action_type == "quiet_mode":
+                from cleaners.processes import quiet_resume
+                payload, _ = quiet_resume(confirm=True, only_tokens=[
+                    p["token"] for p in details.get("processes", []) if p.get("token")])
+                msg = (f"Undo: resumed {len(payload['resumed'])} suspended process(es)"
+                       + (f"; {len(payload['gone'])} had already exited" if payload["gone"] else ""))
+                log_activity(msg, "SUCCESS")
             elif action_type == "process_kill":
                 names = ", ".join(sorted({p.get("name", "") for p in details.get("processes", [])}))
                 msg = (f"Cannot undo: terminated processes can't be brought back by the app. "

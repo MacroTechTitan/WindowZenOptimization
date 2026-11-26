@@ -93,6 +93,7 @@
                 this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
             }
             if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
+            if (page === 'aiw-workload') this.aiwAiProcs();
             if (page === 'aiw-session') {
                 this.aiwPowerLoad();
                 // Surface anything still suspended (e.g. after a crash) right away.
@@ -130,6 +131,29 @@
         _aiwFlags(flags) {
             return (flags || []).map(f => `<div style="display:flex;gap:10px;align-items:baseline;margin:6px 0;">
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
+        },
+
+        // ── #16 AI processes right now (report only) ──────────
+        async aiwAiProcs() {
+            const btn = document.getElementById('btn-aiw-procs');
+            const el = document.getElementById('aiw-procs');
+            this._aiwBusy(btn, true, 'Sampling…');
+            try {
+                const d = await this._aiwGet('/api/ai-processes');
+                el.innerHTML = this._aiwNote(`${d.count} AI-tool process(es) · ${esc(d.total_rss_fmt)} RAM · ${esc(d.total_vram_fmt)} GPU memory` +
+                        (d.vram_note ? `<br><span class="aiw-sub">${esc(d.vram_note)}</span>` : '')) +
+                    (d.processes.length ? this._aiwTable([
+                        { label: 'Process', html: r => `${esc(r.name)} <span class="aiw-sub">PID ${r.pid} · ${esc(r.label)}${r.detail ? ' · ' + esc(r.detail) : ''}</span>` },
+                        { label: 'CPU', num: true, html: r => esc(r.cpu_percent) + '%' },
+                        { label: 'RAM', num: true, html: r => esc(r.rss_fmt) },
+                        { label: 'GPU mem', num: true, html: r => esc(r.vram_fmt) },
+                        { label: 'Disk read', num: true, html: r => esc(r.read_rate_fmt) },
+                        { label: 'Disk write', num: true, html: r => esc(r.write_rate_fmt) },
+                        { label: 'Uptime', num: true, html: r => esc(r.uptime) },
+                    ], d.processes) : this._aiwEmpty('No AI-tool processes are running.'));
+            } catch (e) {
+                this.showNotification('Could not read AI processes', 'error');
+            } finally { this._aiwBusy(btn, false); }
         },
 
         // ── #15 Thermal & throttle watch (report only) ────────

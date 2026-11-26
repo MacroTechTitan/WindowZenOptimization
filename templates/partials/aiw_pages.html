@@ -331,3 +331,24 @@
                     </div>
                 </div>
             </div>
+
+
+            <!-- WORKLOAD (Group D: #16–#18) -->
+            <div class="page" id="page-aiw-workload">
+                <!-- #16 AI process dashboard -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4CA; AI Processes Right Now</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-procs" onclick="App.aiwAiProcs()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Report only. Every Python, Node, Ollama, ComfyUI, Jupyter, Docker/WSL and similar process, with
+                            CPU, RAM, GPU memory, disk activity and uptime &mdash; sorted by GPU memory, then RAM.
+                        </div>
+                        <div id="aiw-procs"><div class="aiw-empty">Loading&hellip;</div></div>
+                    </div>
+                </div>
+            </div>

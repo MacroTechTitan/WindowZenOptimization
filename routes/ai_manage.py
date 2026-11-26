@@ -9,13 +9,13 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from cleaners.ai_storage import (recycle_selected, hf_catalog, collapse_hf_ids,
-                                 ollama_remove)
-from scanners.ai_storage import scan_hf_repos, ollama_models
+                                 ollama_remove, clean_package_caches)
+from scanners.ai_storage import scan_hf_repos, ollama_models, package_caches
 
 bp = Blueprint("ai_manage", __name__)
 
 _lock = threading.Lock()
-_last = {"hf": {}, "ollama": set()}
+_last = {"hf": {}, "ollama": set(), "pkg": {}}
 
 
 # ─── #5 HuggingFace cache manager ──────────────────────────────
@@ -61,4 +61,22 @@ def api_ollama_remove():
     if code == 200:
         with _lock:
             _last["ollama"] -= set(payload["removed"])
+    return jsonify(payload), code
+
+
+# ─── #7 Package wheel-cache cleaner ────────────────────────────
+@bp.route("/api/pkg-cache/scan")
+def api_pkg_cache_scan():
+    report = package_caches()
+    with _lock:
+        _last["pkg"] = report
+    return jsonify(report)
+
+
+@bp.route("/api/pkg-cache/clean", methods=["POST"])
+def api_pkg_cache_clean():
+    data = request.get_json(silent=True) or {}
+    with _lock:
+        report = _last["pkg"]
+    payload, code = clean_package_caches(data.get("keys"), report, confirm=bool(data.get("confirm")))
     return jsonify(payload), code

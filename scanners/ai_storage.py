@@ -554,3 +554,101 @@ def ollama_models(run=None):
             "note": ("Ollama does not record when a model was last used. 'Unused' means not "
                      f"loaded right now and pulled {OLLAMA_UNUSED_DAYS}+ days ago. Blobs shared "
                      "between tags are only freed when no remaining tag uses them.")}
+
+
+# ─── #7 Package wheel/download caches ──────────────────────────
+def _lad():
+    return os.environ.get("LOCALAPPDATA") or os.path.join(_home(), "AppData", "Local")
+
+
+# key -> label, how to find the dir, the tool's own purge command, and the
+# STANDARD default folders. Only those defaults may ever be raw-deleted (when
+# the tool is absent) — never a tool-reported path, which a user can point
+# anywhere. conda has no raw fallback: environments are built from pkgs/.
+PACKAGE_CACHES = {
+    "pip": {"label": "pip wheel cache", "tool": "pip",
+            "dir_cmd": ["cache", "dir"], "purge": ["cache", "purge"],
+            "defaults": lambda: [os.path.join(_lad(), "pip", "Cache"),
+                                 os.path.join(_home(), ".cache", "pip")]},
+    "conda": {"label": "conda package cache", "tool": "conda",
+              "dir_cmd": None, "purge": ["clean", "--packages", "--tarballs", "--yes"],
+              "defaults": lambda: [], "raw_fallback": False},
+    "uv": {"label": "uv cache", "tool": "uv",
+           "dir_cmd": ["cache", "dir"], "purge": ["cache", "clean"],
+           "defaults": lambda: [os.path.join(_lad(), "uv", "cache")]},
+    "npm": {"label": "npm cache", "tool": "npm",
+            "dir_cmd": ["config", "get", "cache"], "purge": ["cache", "clean", "--force"],
+            "defaults": lambda: [os.path.join(_lad(), "npm-cache")]},
+    "yarn": {"label": "Yarn cache", "tool": "yarn",
+             "dir_cmd": ["cache", "dir"], "purge": ["cache", "clean"],
+             "defaults": lambda: [os.path.join(_lad(), "Yarn", "Cache"),
+                                  os.path.join(_home(), ".yarn", "berry", "cache")]},
+}
+
+
+def package_cache_allowlist(key):
+    t = PACKAGE_CACHES.get(key) or {}
+    if t.get("raw_fallback") is False:
+        return []
+    return [os.path.normcase(os.path.abspath(p)) for p in t["defaults"]()]
+
+
+def _sane_dir(path):
+    """A tool-reported cache dir we are willing to SIZE (never to delete)."""
+    from core.safety import is_excluded_path
+    if not path or not os.path.isdir(path):
+        return False
+    excluded, _ = is_excluded_path(path)
+    return not excluded
+
+
+def package_caches(run=None, which=None):
+    """Size each package cache and say how it would be cleaned. Read-only."""
+    import shutil
+    from scanners.network import run_cmd
+    run = run or run_cmd
+    which = which or shutil.which
+    rows = []
+    for key, t in PACKAGE_CACHES.items():
+        exe = which(t["tool"])
+        dirs, source = [], ""
+        if exe and t["dir_cmd"]:
+            rc, out = run([exe] + t["dir_cmd"], 60)
+            line = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
+            if line and _sane_dir(line):
+                dirs, source = [line], f"{t['tool']} {' '.join(t['dir_cmd'])}"
+        if exe and key == "conda":
+            rc, out = run([exe, "info", "--json"], 90)
+            try:
+                dirs = [d for d in json.loads(out).get("pkgs_dirs", []) if _sane_dir(d)]
+                source = "conda info"
+            except (ValueError, AttributeError):
+                dirs = []
+            if not dirs:
+                c = scan_conda_cache()
+                dirs = [c["path"]] if c["present"] else []
+        if not dirs:
+            dirs = [d for d in t["defaults"]() if os.path.isdir(d)]
+            source = source or "default location"
+        total = files = 0
+        for d in dirs:
+            b, n = _dir_size(d)
+            total += b
+            files += n
+        if exe:
+            method = f"{t['tool']} {' '.join(t['purge'])}"
+        elif dirs and package_cache_allowlist(key):
+            method = "permanent delete of the default cache folder's contents (tool not on PATH)"
+        else:
+            method = ""
+        rows.append({"key": key, "label": t["label"], "tool": t["tool"],
+                     "tool_path": exe or "", "tool_present": bool(exe),
+                     "dirs": dirs, "dir_source": source, "present": bool(dirs) or bool(exe),
+                     "bytes": total, "bytes_fmt": format_bytes(total), "files": files,
+                     "method": method, "cleanable": bool(method) and (total > 0 or bool(exe)),
+                     "note": ("" if method or not dirs else
+                              f"{t['tool']} is not on PATH and this cache is only safe to clear "
+                              f"with {t['tool']} itself — report only.")})
+    total = sum(r["bytes"] for r in rows)
+    return {"caches": rows, "total_bytes": total, "total_fmt": format_bytes(total),
+            "note": "These caches only speed up reinstalls; packages are downloaded again when needed."}

@@ -274,6 +274,53 @@
             this.aiwOllamaList();
         },
 
+        // ── #7 Package caches (tool's own purge) ──────────────
+        async aiwPkgScan() {
+            const btn = document.getElementById('btn-aiw-pkg-scan');
+            const el = document.getElementById('aiw-pkg-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            try {
+                const d = await this._aiwGet('/api/pkg-cache/scan');
+                this._aiw.pkg = d;
+                el.innerHTML = this._aiwTable([
+                    { label: '', html: c => c.cleanable ? `<input type="checkbox" class="aiw-pkg-pick" value="${esc(c.key)}" onchange="App._aiwPkgSel()">` : '' },
+                    { label: 'Cache', html: c => `${esc(c.label)}${c.dirs.map(x => `<span class="aiw-sub">${esc(x)}</span>`).join('')}${c.note ? `<span class="aiw-sub">${esc(c.note)}</span>` : ''}` },
+                    { label: 'Size', num: true, html: c => c.present ? esc(c.bytes_fmt) : 'not installed' },
+                    { label: 'How it is cleared', mono: true, html: c => esc(c.method || '—') },
+                ], d.caches, c => c.present ? '' : 'aiw-muted') +
+                    `<div class="aiw-sub" style="margin-top:8px;">Total ${esc(d.total_fmt)} · ${esc(d.note)}</div>`;
+                this._aiwPkgSel();
+            } catch (e) {
+                this.showNotification('Package-cache scan failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwPkgSel() {
+            const btn = document.getElementById('btn-aiw-pkg-clean');
+            if (btn) btn.disabled = this._aiwChecked('aiw-pkg-pick').length === 0;
+        },
+
+        async aiwPkgClean() {
+            const keys = this._aiwChecked('aiw-pkg-pick');
+            const rows = (this._aiw.pkg?.caches || []).filter(c => keys.includes(c.key));
+            if (!rows.length) return;
+            if (!confirm(`Clear ${rows.length} package cache(s)?\n\n${rows.map(c => `  • ${c.label} (${c.bytes_fmt}) — ${c.method}`).join('\n')}\n\n` +
+                         `Packages are downloaded again the next time they are installed. This can take a few minutes for large caches.`)) return;
+            const btn = document.getElementById('btn-aiw-pkg-clean');
+            const out = document.getElementById('aiw-pkg-result');
+            this._aiwBusy(btn, true, 'Clearing…');
+            try {
+                const { data: d } = await this._aiwPost('/api/pkg-cache/clean', { keys, confirm: true });
+                if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+                const bad = d.results.filter(r => r.status !== 'ok' || (r.errors || []).length);
+                out.innerHTML = this._aiwNote(`✓ ${esc(d.bytes_fmt)} freed.<br>` + d.results.map(r =>
+                    `${esc(r.label || r.key)}: ${r.status === 'refused' ? esc(r.message) : esc(r.bytes_fmt) + ' via ' + esc(r.method)}${
+                        (r.errors || []).length ? ' — ' + esc(r.errors[0].error) : ''}`).join('<br>'), bad.length ? 'warn' : 'ok');
+                this.showNotification(`Package caches cleared — ${d.bytes_fmt}`, 'success');
+                this.aiwPkgScan();
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #3 GPU contention (advisory) ──────────────────────
         async aiwContention() {
             const btn = document.getElementById('btn-aiw-contention');

@@ -74,6 +74,7 @@ OPERATION_LABELS = {
     "compute_cache": "Compute cache clear",
     "hf_cache": "HuggingFace cache removal",
     "ollama_remove": "Ollama model removal",
+    "package_cache": "Package cache clear",
 }
 
 # Where an item went, by the action the deleter reported.

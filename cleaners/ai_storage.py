@@ -161,3 +161,83 @@ def ollama_remove(names, listed, confirm=False, run=None):
                  {"models": removed, "redownload": " ; ".join(f"ollama pull {n}" for n in removed)})
     return {"status": "ok", "removed": removed, "refused": refused, "errors": errors,
             "log_id": (op or {}).get("id", "")}, 200
+
+
+
+# ─── #7 Package caches: the tool's own purge, else allowlisted delete ──
+def clean_package_caches(keys, report, confirm=False, run=None):
+    """Clean SELECTED package caches from the latest ``package_caches`` report.
+
+    Tool present -> its own purge command (pip cache purge, conda clean,
+    uv cache clean, npm cache clean --force, yarn cache clean).
+    Tool absent  -> permanent delete of the contents of the tool's STANDARD
+    default folder only, through cleaners.deepclean.permanent_delete with
+    that allowlist and core.safety.check_deletable. Never a tool-reported path.
+    """
+    from scanners.network import run_cmd
+    from scanners.ai_storage import PACKAGE_CACHES, package_cache_allowlist, _dir_size
+    from cleaners.deepclean import permanent_delete, PermanentDeleteRefused
+    run = run or run_cmd
+    if not confirm:
+        return _confirm_required("caches")
+    rows = {r["key"]: r for r in (report or {}).get("caches", [])}
+    keys = [k for k in (keys or []) if k]
+    if not keys:
+        return {"status": "error", "message": "No cache selected."}, 400
+
+    op = activity_log.start("package_cache")
+    results, total = [], 0
+    for key in keys:
+        row, spec = rows.get(key), PACKAGE_CACHES.get(key)
+        if not row or not spec or not row.get("cleanable"):
+            results.append({"key": key, "status": "refused",
+                            "message": "not cleanable in the current report — scan again"})
+            continue
+        before = sum(_dir_size(d)[0] for d in row["dirs"] if os.path.isdir(d))
+        errors, items, skipped = [], [], []
+        if row["tool_present"]:
+            rc, out = run([row["tool_path"]] + spec["purge"], 900)
+            if rc != 0:
+                errors.append({"path": " ".join([spec["tool"]] + spec["purge"]),
+                               "error": (out or f"exit {rc}").strip()[:300]})
+            method = f"{spec['tool']} {' '.join(spec['purge'])}"
+        else:
+            allowed = package_cache_allowlist(key)
+            method = "default folder contents deleted (tool not on PATH)"
+            for d in row["dirs"]:
+                if os.path.normcase(os.path.abspath(d)) not in allowed:
+                    skipped.append({"path": d, "reason": "not a standard default cache folder"})
+                    continue
+                for child in (os.path.join(d, c) for c in os.listdir(d)):
+                    ok, why = safety.check_deletable(child)
+                    if not ok:
+                        skipped.append({"path": child, "reason": why})
+                        continue
+                    try:
+                        permanent_delete(child, allowed)
+                        if not os.path.exists(child):
+                            items.append({"path": child, "bytes": 0, "action": "permanent",
+                                          "destination": "Permanently deleted"})
+                    except PermanentDeleteRefused as e:
+                        skipped.append({"path": child, "reason": str(e)})
+                    except OSError as e:
+                        errors.append({"path": child, "error": str(e)})
+        after = sum(_dir_size(d)[0] for d in row["dirs"] if os.path.isdir(d))
+        freed = max(0, before - after)
+        total += freed
+        activity_log.add_section(op, row["label"], count=len(items) or (1 if freed else 0),
+                                 bytes_freed=freed, items=items, skipped=skipped, errors=errors,
+                                 permanent=True, key=key,
+                                 note=f"Method: {method}. Regenerates on reinstall.")
+        results.append({"key": key, "label": row["label"],
+                        "status": "error" if errors and not freed else "ok",
+                        "method": method, "bytes": freed, "bytes_fmt": format_bytes(freed),
+                        "errors": errors, "skipped": skipped})
+        log_activity(f"Package cache cleared: {row['label']} via {method} — {format_bytes(freed)}",
+                     "SUCCESS" if not errors else "WARN")
+    activity_log.finish(op, message=f"Package caches cleared — {format_bytes(total)} freed.")
+    if total:
+        log_undo("permanent", f"Package caches cleared ({', '.join(keys)})",
+                 {"bytes": total, "regenerates": True})
+    return {"status": "ok", "results": results, "bytes": total, "bytes_fmt": format_bytes(total),
+            "log_id": (op or {}).get("id", "")}, 200

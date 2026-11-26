@@ -171,3 +171,96 @@ def readiness_report(gpu=None, pagefile=None, thermal=None, drives=None, ram_byt
             "note": "Itemised signals, not a score. Each links to the page that can help.",
             "report_only": True}
 
+
+def prerun_checklist(drive=None, gpu=None, holders=None, power=None, thermal=None,
+                     contention_report=None, usage=psutil.disk_usage, drives=None):
+    """'About to start a big run?' — the cheap subset, pass/warn per line.
+    Each line names the feature that addresses it. Nothing is changed."""
+    from scanners.gpu import gpu_status, contention
+    from scanners.power import power_report
+    from scanners.thermal import thermal_report
+    from cleaners.processes import vram_holders
+    gpu = gpu if gpu is not None else gpu_status(include_processes=True)
+    lines = []
+
+    # 1. Free disk on the target drive (#17)
+    target = drive
+    if not target:
+        fast = fastest_drive(drives if drives is not None else drive_media())
+        target = fast["drive"] if fast else "C:"
+    try:
+        u = usage(target.rstrip("\\") + "\\")
+        need = max(20 * GIB, u.total * 0.10)
+        ok = u.free >= need
+        lines.append({"key": "disk", "status": PASS if ok else WARN, "fix": 17, "page": "aiw-workload",
+                      "label": f"Enough free disk on {target}?",
+                      "text": f"{format_bytes(u.free)} free" + ("" if ok else
+                              f" — below {format_bytes(need)}; a run writing checkpoints could fill it. "
+                              f"Watch the drive with the Disk-Full Guard.")})
+    except OSError as e:
+        lines.append({"key": "disk", "status": WARN, "fix": 17, "page": "aiw-workload",
+                      "label": f"Enough free disk on {target}?", "text": f"Cannot read the drive: {e}"})
+
+    # 2. VRAM mostly clear (#2)
+    discrete = [g for g in gpu.get("gpus", []) if g.get("kind") == "discrete"]
+    if not discrete:
+        lines.append({"key": "vram", "status": PASS, "fix": 2, "page": "aiw-gpu",
+                      "label": "VRAM mostly clear?", "text": "No dedicated GPU — nothing to clear."})
+    else:
+        _, rows = holders if holders is not None else vram_holders(gpu)
+        stale = [r for r in rows if r.get("likely_stale")]
+        best = max(discrete, key=lambda g: g.get("vram_total") or 0)
+        used, total = best.get("vram_used"), best.get("vram_total")
+        busy = used is not None and total and used > total * 0.5
+        ok = not stale and not busy
+        bits = []
+        if used is not None and total:
+            bits.append(f"{format_bytes(used)} of {format_bytes(total)} in use on {best['name']}")
+        if stale:
+            bits.append("likely-stale holders: " + ", ".join(f"{r['name']} ({r['vram_fmt']})" for r in stale[:4]))
+        lines.append({"key": "vram", "status": PASS if ok else WARN, "fix": 2, "page": "aiw-gpu",
+                      "label": "VRAM mostly clear?",
+                      "text": ("; ".join(bits) or "Clear.") + ("" if ok else " — see the VRAM Reclaimer.")})
+
+    # 3. Power plan (#12)
+    pw = power if power is not None else power_report()
+    if pw.get("on_compute_plan"):
+        lines.append({"key": "power", "status": PASS, "fix": 12, "page": "aiw-session",
+                      "label": "Power plan set to High Performance?",
+                      "text": f"{pw['active']['name']} is active."})
+    elif not pw.get("high") and not pw.get("ultimate"):
+        lines.append({"key": "power", "status": PASS, "fix": 12, "page": "aiw-session",
+                      "label": "Power plan set to High Performance?",
+                      "text": "No High/Ultimate Performance plan exists on this machine (common on Windows "
+                              "Server); nothing to switch."})
+    else:
+        lines.append({"key": "power", "status": WARN, "fix": 12, "page": "aiw-session",
+                      "label": "Power plan set to High Performance?",
+                      "text": f"{(pw.get('active') or {}).get('name', 'Unknown')} is active — power saving may "
+                              f"slow a long run. Switch (reversibly) in Compute Session."})
+
+    # 4. Temperatures nominal (#15)
+    th = thermal if thermal is not None else thermal_report(gpu_report=gpu)
+    hot = th.get("throttling_now") or th.get("overall") == LOW
+    lines.append({"key": "thermal", "status": WARN if hot else PASS, "fix": 15, "page": "aiw-health",
+                  "label": "Temperatures nominal (not already throttling)?",
+                  "text": "; ".join(f["text"] for f in th.get("flags", []) if f["level"] in (WATCH, LOW))
+                          or "No throttling seen."})
+
+    # 5. No heavy contending apps on the GPU (#3)
+    cr = contention_report if contention_report is not None else contention(gpu)
+    # "Heavy" for this line: >= 512 MB of VRAM or >= 5% of the GPU. The full
+    # contention panel (#3) still lists everything above its lower threshold.
+    heavy = [a for a in cr.get("contenders", [])
+             if (a.get("vram_bytes") or 0) >= 512 * 1024 * 1024 or (a.get("gpu_util") or 0) >= 5]
+    lines.append({"key": "contention", "status": WARN if heavy else PASS, "fix": 3, "page": "aiw-gpu",
+                  "label": "No heavy non-AI apps on the GPU?",
+                  "text": ("Using the GPU: " + ", ".join(f"{a['name']} ({a['vram_fmt']})" for a in heavy[:5])
+                           + " — close them to free VRAM for the run.") if heavy else
+                          ("None." if cr.get("measured") else "Per-process GPU data unavailable here.")})
+
+    warns = sum(1 for l in lines if l["status"] == WARN)
+    return {"lines": lines, "warnings": warns, "drive": target,
+            "summary": ("All clear for a big run." if not warns else
+                        f"{warns} item(s) to look at before a big run."),
+            "report_only": True}

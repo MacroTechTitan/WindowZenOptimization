@@ -10,7 +10,7 @@ import time
 
 import psutil
 
-from core.processes import ai_label, describe, fmt_uptime
+from core.processes import ai_label, describe, fmt_uptime, own_pids
 from core.util import format_bytes
 from scanners.gpu import gpu_status
 
@@ -50,6 +50,7 @@ def ai_processes(gpu_report=None, sample_s=SAMPLE_S):
     vram = {r["pid"]: r for r in report.get("processes") or []}
     ppv = report.get("per_process_vram") or {}
     ncpu = psutil.cpu_count() or 1
+    own = own_pids()
     rows = []
     for p, label, cmd in found:
         try:
@@ -68,7 +69,9 @@ def ai_processes(gpu_report=None, sample_s=SAMPLE_S):
         g = vram.get(p.pid) or {}
         detail = " ".join(cmd[1:3]) if cmd and len(cmd) > 1 else ""
         rows.append({
-            "pid": p.pid, "name": info["name"] or "", "label": label,
+            "pid": p.pid, "name": info["name"] or "",
+            "label": "WindowZen (this app)" if p.pid in own else label,
+            "this_app": p.pid in own,
             "detail": detail[:120],
             "cpu_percent": round(cpu, 1),
             "rss": info["rss"], "rss_fmt": format_bytes(info["rss"]) if info["rss"] else "—",

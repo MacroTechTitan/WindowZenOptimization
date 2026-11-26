@@ -50,3 +50,5 @@
     border-radius: 6px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; font-size: 11px;
 }
 .aiw-result { margin-top: 10px; }
+.aiw-table a, .aiw-note a, .aiw-sub a { color: var(--accent-cyan); text-decoration: none; }
+.aiw-table a:hover, .aiw-note a:hover, .aiw-sub a:hover { text-decoration: underline; }

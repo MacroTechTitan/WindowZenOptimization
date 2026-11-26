@@ -410,4 +410,24 @@
                         <div id="aiw-ready"><div class="aiw-empty">Loading&hellip;</div></div>
                     </div>
                 </div>
+
+                <!-- #20 Pre-run checklist -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x2705; About to Start a Big Run?</span>
+                        <div class="btn-group">
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">TARGET DRIVE</span>
+                            <input type="text" id="aiw-prerun-drive" class="aiw-input" placeholder="auto" style="width:60px;">
+                            <button class="btn btn-primary" id="btn-aiw-prerun" onclick="App.aiwPrerun()">&#x2714; Run the checklist</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            One click, a few seconds: free disk on the drive the run writes to, VRAM clear of stale processes,
+                            power plan, temperatures, and other apps on the GPU. Pure report &mdash; each line links to the
+                            feature that fixes it, and fixes are yours to trigger.
+                        </div>
+                        <div id="aiw-prerun"><div class="aiw-empty">Press <strong>Run the checklist</strong>.</div></div>
+                    </div>
+                </div>
             </div>

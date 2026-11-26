@@ -36,6 +36,13 @@ class AiProcessTests(unittest.TestCase):
         self.assertEqual(mine["vram_fmt"], "—")
         self.assertIn("CPU/RAM", r["vram_note"])
 
+    def test_own_process_is_labelled(self):
+        import os
+        r = ai_processes(gpu_report={"processes": []}, sample_s=0.1)
+        me = next(p for p in r["processes"] if p["pid"] == os.getpid())
+        self.assertTrue(me["this_app"])
+        self.assertEqual(me["label"], "WindowZen (this app)")
+
     def test_live_route(self):
         import app
         r = app.app.test_client().get("/api/ai-processes").get_json()

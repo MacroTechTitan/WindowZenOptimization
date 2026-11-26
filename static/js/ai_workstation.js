@@ -134,6 +134,28 @@
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
         },
 
+        // ── #20 Pre-run checklist (one click, report only) ────
+        async aiwPrerun() {
+            const btn = document.getElementById('btn-aiw-prerun');
+            const el = document.getElementById('aiw-prerun');
+            const drive = (document.getElementById('aiw-prerun-drive')?.value || '').trim();
+            this._aiwBusy(btn, true, 'Checking…');
+            try {
+                const res = await fetch('/api/prerun-check' + (drive ? '?drive=' + encodeURIComponent(drive) : ''));
+                const d = await res.json();
+                if (!res.ok) { el.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+                el.innerHTML = this._aiwNote(`<strong>${esc(d.summary)}</strong> <span class="aiw-sub" style="display:inline;">Target drive ${esc(d.drive)}</span>`,
+                        d.warnings ? 'warn' : 'ok') +
+                    this._aiwTable([
+                        { label: '', html: l => this._aiwFlag(l.status) },
+                        { label: 'Check', html: l => `<strong>${esc(l.label)}</strong><span class="aiw-sub">${esc(l.text)}</span>` },
+                        { label: 'Fix with', html: l => `<a href="javascript:void(0)" onclick="App.showPage('${esc(l.page)}')" style="font-size:11px;white-space:nowrap;">#${l.fix} →</a>` },
+                    ], d.lines);
+            } catch (e) {
+                this.showNotification('Checklist failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #19 AI-readiness report (itemised, no score) ──────
         async aiwReadiness() {
             const btn = document.getElementById('btn-aiw-ready');

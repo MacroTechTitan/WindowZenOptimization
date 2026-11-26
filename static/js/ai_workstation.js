@@ -121,6 +121,65 @@
             }, ms || 1200);
         },
 
+        // ── #10 Training runs & checkpoints (Recycle Bin) ─────
+        async aiwRunsScan() {
+            const roots = this._aiwChecked('aiw-ds-root');
+            if (!roots.length) { this.showNotification('Select at least one folder', 'warning'); return; }
+            const btn = document.getElementById('btn-aiw-runs-scan');
+            const el = document.getElementById('aiw-runs-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            el.innerHTML = this._aiwEmpty(`Scanning ${roots.length} folder(s)…`);
+            const { status, data } = await this._aiwPost('/api/runs/scan', { roots });
+            if (status !== 200) { this._aiwBusy(btn, false); el.innerHTML = this._aiwNote(esc(data.message || 'Refused.'), 'bad'); return; }
+            this._aiwPoll('/api/runs/report', d => d.status !== 'scanning', d => {
+                this._aiwBusy(btn, false);
+                this._aiw.runs = d;
+                this.renderAiwRuns();
+            });
+        },
+
+        renderAiwRuns() {
+            const d = this._aiw.runs;
+            const el = document.getElementById('aiw-runs-list');
+            if (!d) return;
+            if (d.status === 'error') { el.innerHTML = this._aiwNote(esc(d.message), 'bad'); return; }
+            el.innerHTML = (d.dirs || []).length
+                ? this._aiwNote(`${d.dirs.length} run-output folder(s), ${esc(d.total_fmt)} in total. ${esc(d.note)}`) + this._aiwTable([
+                    { label: '', html: r => `<input type="checkbox" class="aiw-runs-pick" value="${esc(r.id)}" onchange="App._aiwRunsSel()">` },
+                    { label: 'Folder', html: r => `<strong>${esc(r.name)}</strong> <span class="aiw-sub" style="word-break:break-all;">${esc(r.path)}</span>${
+                        r.evidence.length ? `<span class="aiw-sub">Contains: ${esc(r.evidence.join(', '))}</span>` : ''}${
+                        r.warning ? `<span class="aiw-sub" style="color:var(--accent-yellow);">⚠ ${esc(r.warning)}</span>` : ''}` },
+                    { label: 'Size', num: true, html: r => esc(r.bytes_fmt) },
+                    { label: 'Last written', num: true, html: r => `${esc(r.newest)}<span class="aiw-sub">${r.age_days != null ? r.age_days + ' days ago' : ''}</span>` },
+                    { label: '', html: r => this._revealBtnHtml(r.path, 'Open') },
+                ], d.dirs)
+                : this._aiwEmpty('No training-output folders found in the chosen folders.');
+            this._aiwRunsSel();
+        },
+
+        _aiwRunsSel() {
+            const btn = document.getElementById('btn-aiw-runs-remove');
+            if (btn) btn.disabled = this._aiwChecked('aiw-runs-pick').length === 0;
+        },
+
+        async aiwRunsRemove() {
+            const ids = this._aiwChecked('aiw-runs-pick');
+            const rows = (this._aiw.runs?.dirs || []).filter(r => ids.includes(r.id));
+            if (!rows.length) return;
+            const warn = rows.filter(r => r.warning).length;
+            if (!confirm(`Remove ${rows.length} run-output folder(s)?\n\n${rows.map(r => `  • ${r.path} (${r.bytes_fmt})`).join('\n')}` +
+                         (warn ? `\n\n${warn} of them have no ML files inside — make sure they are really training output.` : '') +
+                         `\n\nA System Restore point is created first, then they go to the Recycle Bin.`)) return;
+            const out = document.getElementById('aiw-runs-result');
+            out.innerHTML = this._aiwEmpty('Creating a restore point and removing…');
+            const d = await this._aiwRemoveFlow('/api/runs/remove', { ids, confirm: true }, out);
+            if (d) {
+                const gone = new Set(d.recycled.map(p => p.toLowerCase()));
+                this._aiw.runs.dirs = this._aiw.runs.dirs.filter(r => !gone.has(r.path.toLowerCase()));
+                this.renderAiwRuns();
+            }
+        },
+
         async aiwDatasetsScan() {
             const roots = this._aiwChecked('aiw-ds-root');
             if (!roots.length) { this.showNotification('Select at least one folder', 'warning'); return; }

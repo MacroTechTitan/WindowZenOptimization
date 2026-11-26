@@ -197,4 +197,25 @@
                         <div id="aiw-ds-list"><div class="aiw-empty">Pick folders and press <strong>Find</strong>.</div></div>
                     </div>
                 </div>
+
+                <!-- #10 Checkpoint / run-output sweeper -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4C8; Training Runs &amp; Checkpoints</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-runs-scan" onclick="App.aiwRunsScan()">&#x1F50D; Find</button>
+                            <button class="btn btn-danger" id="btn-aiw-runs-remove" onclick="App.aiwRunsRemove()" disabled>&#x1F5D1; Remove selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note warn">
+                            Folders named <code>runs</code>, <code>checkpoints</code>, <code>outputs</code>, <code>wandb</code>,
+                            <code>lightning_logs</code>, <code>mlruns</code> or <code>.neptune</code>, with size, age and what ML files
+                            they contain. <strong>Old runs can be huge &mdash; but they may be the only copy of a trained model.</strong>
+                            Nothing is selected for you; removed folders go to the Recycle Bin after a System Restore point.
+                        </div>
+                        <div id="aiw-runs-list"><div class="aiw-empty">Pick folders above and press <strong>Find</strong>.</div></div>
+                        <div id="aiw-runs-result" class="aiw-result"></div>
+                    </div>
+                </div>
             </div>

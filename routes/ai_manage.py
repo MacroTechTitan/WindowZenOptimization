@@ -4,6 +4,7 @@ Report first: every manager has a scan endpoint, and its action endpoint only
 accepts items from that manager's most recent scan (kept in ``_last`` below).
 The read-only AI Storage Report in routes/ai_storage.py is unchanged.
 """
+import os
 import threading
 
 from flask import Blueprint, jsonify, request
@@ -15,12 +16,13 @@ from scanners.largefiles import suggested_roots
 from cleaners.ai_storage import (recycle_selected, hf_catalog, collapse_hf_ids,
                                  ollama_remove, clean_package_caches, docker_prune)
 from scanners.ai_storage import (scan_hf_repos, ollama_models, package_caches,
-                                 docker_report, find_datasets, DATASET_MIN_MB)
+                                 docker_report, find_datasets, DATASET_MIN_MB,
+                                 find_run_outputs)
 
 bp = Blueprint("ai_manage", __name__)
 
 _lock = threading.Lock()
-_last = {"hf": {}, "ollama": set(), "pkg": {}, "docker": {}}
+_last = {"hf": {}, "ollama": set(), "pkg": {}, "docker": {}, "runs": {}}
 
 
 # ─── #5 HuggingFace cache manager ──────────────────────────────
@@ -156,3 +158,63 @@ def api_datasets_scan():
 @bp.route("/api/datasets/report")
 def api_datasets_report():
     return jsonify({**_datasets, "suggested_roots": suggested_roots()})
+
+
+# ─── #10 Checkpoint / run-output sweeper ───────────────────────
+_runs = {"status": "idle"}
+
+
+def _run_runs(roots):
+    try:
+        res = find_run_outputs(roots)
+        _runs.clear()
+        _runs.update(res)
+        _runs.update({"status": "complete", "roots": roots})
+        with _lock:
+            _last["runs"] = {r["id"]: {"paths": [r["path"]], "bytes": r["bytes"],
+                                       "label": r["path"]} for r in res["dirs"]}
+        log_activity(f"Run-output sweeper: {len(res['dirs'])} folder(s), {res['total_fmt']} (report)", "SUCCESS")
+    except Exception as e:
+        _runs.update({"status": "error", "message": str(e)})
+        log_activity(f"Run-output sweeper failed: {e}", "ERROR")
+
+
+@bp.route("/api/runs/scan", methods=["POST"])
+def api_runs_scan():
+    data = request.get_json(silent=True) or {}
+    roots, refused = _validated_roots(data.get("roots"))
+    if not roots:
+        return jsonify({"status": "error", "refused": refused,
+                        "message": "Choose at least one folder to scan."}), 400
+    if _runs.get("status") == "scanning":
+        return jsonify({"status": "already_running"})
+    _runs.clear()
+    _runs.update({"status": "scanning"})
+    threading.Thread(target=_run_runs, args=(roots,), daemon=True).start()
+    return jsonify({"status": "scanning", "roots": roots, "refused": refused})
+
+
+@bp.route("/api/runs/report")
+def api_runs_report():
+    return jsonify(dict(_runs))
+
+
+@bp.route("/api/runs/remove", methods=["POST"])
+def api_runs_remove():
+    data = request.get_json(silent=True) or {}
+    with _lock:
+        catalog = dict(_last["runs"])
+    payload, code = recycle_selected(
+        [os.path.normcase(os.path.abspath(i)) for i in (data.get("ids") or []) if i],
+        catalog, "run_outputs", "Training run-output removal",
+        confirm=bool(data.get("confirm")),
+        proceed_without_restore_point=bool(data.get("proceed_without_restore_point")),
+        allow_permanent=bool(data.get("allow_permanent")))
+    if code == 200:
+        gone = {os.path.normcase(p) for p in payload.get("recycled", [])}
+        with _lock:
+            for k in list(_last["runs"]):
+                if k in gone:
+                    del _last["runs"][k]
+        _runs["dirs"] = [r for r in _runs.get("dirs", []) if r["id"] not in gone]
+    return jsonify(payload), code

@@ -833,3 +833,67 @@ def find_datasets(roots, min_mb=DATASET_MIN_MB):
             "total_fmt": format_bytes(total), "files": files, "truncated": truncated,
             "threshold_mb": int(min_mb), "headline": headline,
             "excluded_model_dirs": model_dirs, "report_only": True}
+
+
+
+# ─── #10 Training run outputs / checkpoints ────────────────────
+RUN_DIR_NAMES = {"runs", "checkpoints", "outputs", "wandb", "lightning_logs", "mlruns", ".neptune"}
+_GENERIC_RUN_NAMES = {"runs", "outputs", "checkpoints"}
+_ML_EXTS = {".ckpt", ".pt", ".pth", ".safetensors", ".bin", ".h5", ".keras", ".pkl", ".npz"}
+_ML_NAMES = ("events.out.tfevents", "wandb-metadata.json", "wandb-summary.json", "mlmodel",
+             "hparams.yaml", "meta.yaml", "trainer_state.json", "optimizer.pt", "config.json")
+_EVIDENCE_SCAN_LIMIT = 3000
+
+
+def _run_dir_facts(path):
+    """(bytes, files, newest_mtime, evidence[list]) for one run directory."""
+    total = files = 0
+    newest = 0.0
+    evidence = set()
+    for dirpath, _, filenames in os.walk(path):
+        for f in filenames:
+            fp = os.path.join(dirpath, f)
+            try:
+                st = os.stat(fp, follow_symlinks=False)
+            except (OSError, ValueError):
+                continue
+            total += st.st_size
+            files += 1
+            newest = max(newest, st.st_mtime)
+            if files <= _EVIDENCE_SCAN_LIMIT and len(evidence) < 4:
+                low = f.lower()
+                ext = os.path.splitext(low)[1]
+                if ext in _ML_EXTS:
+                    evidence.add(f"{ext} weights/checkpoints")
+                elif any(low.startswith(n) or low == n for n in _ML_NAMES):
+                    evidence.add(low.split(".")[0] if low.startswith("events.out") else low)
+    return total, files, newest, sorted(evidence)
+
+
+def find_run_outputs(roots):
+    """Training-output folders by name, with size, age and the evidence that
+    they hold ML artefacts. Read-only; nothing is ever pre-selected."""
+    found = []
+    now = datetime.now().timestamp()
+    for dirpath, dirnames, _ in walk_user_roots(roots):
+        hits = [d for d in dirnames if d.lower() in RUN_DIR_NAMES]
+        for d in hits:
+            path = os.path.join(dirpath, d)
+            b, n, newest, evidence = _run_dir_facts(path)
+            if not n:
+                continue
+            age_days = int((now - newest) // 86400) if newest else None
+            generic = d.lower() in _GENERIC_RUN_NAMES and not evidence
+            found.append({"id": os.path.normcase(os.path.abspath(path)), "path": path, "name": d,
+                          "parent": dirpath, "bytes": b, "bytes_fmt": format_bytes(b), "files": n,
+                          "newest": datetime.fromtimestamp(newest).strftime("%Y-%m-%d") if newest else "—",
+                          "age_days": age_days, "evidence": evidence,
+                          "warning": ("common folder name and no ML files found inside — check "
+                                      "before removing" if generic else "")})
+        # Never descend into a matched run folder (its own runs/ etc. are part of it).
+        dirnames[:] = [d for d in dirnames if d not in hits]
+    found.sort(key=lambda r: r["bytes"], reverse=True)
+    total = sum(r["bytes"] for r in found)
+    return {"dirs": found, "total_bytes": total, "total_fmt": format_bytes(total),
+            "note": "Nothing is selected for you. Removed folders go to the Recycle Bin after a "
+                    "System Restore point."}

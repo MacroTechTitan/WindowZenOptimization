@@ -76,6 +76,7 @@ OPERATION_LABELS = {
     "ollama_remove": "Ollama model removal",
     "package_cache": "Package cache clear",
     "docker_prune": "Docker prune",
+    "run_outputs": "Training run-output removal",
 }
 
 # Where an item went, by the action the deleter reported.

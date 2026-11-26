@@ -94,6 +94,7 @@
             }
             if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
             if (page === 'aiw-workload') { this.aiwAiProcs(); this.aiwDiskLoad(); }
+            if (page === 'aiw-readiness' && !this._aiw.readyLoaded) { this._aiw.readyLoaded = true; this.aiwReadiness(); }
             if (page === 'aiw-session') {
                 this.aiwPowerLoad();
                 // Surface anything still suspended (e.g. after a crash) right away.
@@ -131,6 +132,24 @@
         _aiwFlags(flags) {
             return (flags || []).map(f => `<div style="display:flex;gap:10px;align-items:baseline;margin:6px 0;">
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
+        },
+
+        // ── #19 AI-readiness report (itemised, no score) ──────
+        async aiwReadiness() {
+            const btn = document.getElementById('btn-aiw-ready');
+            const el = document.getElementById('aiw-ready');
+            this._aiwBusy(btn, true, 'Checking…');
+            try {
+                const d = await this._aiwGet('/api/ai-readiness');
+                el.innerHTML = this._aiwTable([
+                    { label: '', html: i => this._aiwFlag(i.level) },
+                    { label: 'Item', html: i => `<strong>${esc(i.label)}</strong><span class="aiw-sub">${esc(i.value)}</span>` },
+                    { label: 'What it means', html: i => `<span style="font-size:12px;color:var(--text-secondary);">${esc(i.text)}</span>` },
+                    { label: '', html: i => i.page ? `<a href="javascript:void(0)" onclick="App.showPage('${esc(i.page)}')" style="font-size:11px;white-space:nowrap;">Open →</a>` : '' },
+                ], d.items) + `<div class="aiw-sub" style="margin-top:8px;">${esc(d.note)}</div>`;
+            } catch (e) {
+                this.showNotification('Readiness check failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
         },
 
         // ── #18 Local AI endpoints (report only) ──────────────

@@ -390,3 +390,24 @@
                     </div>
                 </div>
             </div>
+
+
+            <!-- READINESS (Group E: #19–#20) -->
+            <div class="page" id="page-aiw-readiness">
+                <!-- #19 AI-readiness report -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9ED; This Machine for AI Work</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-ready" onclick="App.aiwReadiness()">&#x1F504; Check</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Itemised signals, <strong>not a score</strong>: GPU and VRAM, system RAM, GPU driver age and CUDA version,
+                            free space on your fastest drive, thermal headroom and page file. Each line links to the page that can help.
+                        </div>
+                        <div id="aiw-ready"><div class="aiw-empty">Loading&hellip;</div></div>
+                    </div>
+                </div>
+            </div>

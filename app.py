@@ -113,6 +113,9 @@ app.register_blueprint(compute_bp)
 from routes.workload import bp as workload_bp
 app.register_blueprint(workload_bp)
 
+from routes.readiness import bp as readiness_bp
+app.register_blueprint(readiness_bp)
+
 
 if __name__ == "__main__":
     scheduler.start()

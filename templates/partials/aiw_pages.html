@@ -103,4 +103,23 @@
                         <div id="aiw-hf-result" class="aiw-result"></div>
                     </div>
                 </div>
+
+                <!-- #6 Ollama model manager -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F999; Ollama Models</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-ollama-list" onclick="App.aiwOllamaList()">&#x1F50D; List models</button>
+                            <button class="btn btn-danger" id="btn-aiw-ollama-rm" onclick="App.aiwOllamaRemove()" disabled>&#x1F5D1; Remove selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Removal runs Ollama's own <code>ollama rm &lt;model&gt;</code> &mdash; the app never deletes Ollama's
+                            files itself. Removed models can be downloaded again with <code>ollama pull</code>.
+                        </div>
+                        <div id="aiw-ollama-list"><div class="aiw-empty">Press <strong>List models</strong>.</div></div>
+                        <div id="aiw-ollama-result" class="aiw-result"></div>
+                    </div>
+                </div>
             </div>

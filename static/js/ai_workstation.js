@@ -228,6 +228,52 @@
             if (d) this.aiwHfScan();
         },
 
+        // ── #6 Ollama model manager (ollama rm) ───────────────
+        async aiwOllamaList() {
+            const btn = document.getElementById('btn-aiw-ollama-list');
+            const el = document.getElementById('aiw-ollama-list');
+            this._aiwBusy(btn, true, 'Listing…');
+            try {
+                const d = await this._aiwGet('/api/ollama/models');
+                this._aiw.ollama = d;
+                el.innerHTML = this._aiwNote(esc(d.note), d.report_only ? 'warn' : '') + (d.models.length
+                    ? this._aiwTable([
+                        { label: '', html: m => m.removable ? `<input type="checkbox" class="aiw-ollama-pick" value="${esc(m.name)}" onchange="App._aiwOllamaSel()">` : '' },
+                        { label: 'Model', html: m => `${esc(m.name)} ${m.loaded ? this._aiwFlag('good', 'loaded now') : ''} ${m.unused ? this._aiwFlag('warn', 'unused') : ''}` },
+                        { label: 'Size', num: true, html: m => esc(m.bytes_fmt) },
+                        { label: 'Pulled', num: true, html: m => esc(m.modified || '—') },
+                    ], d.models)
+                    : this._aiwEmpty(d.present ? 'No models pulled.' : 'Ollama is not installed on this machine.'));
+                this._aiwOllamaSel();
+            } catch (e) {
+                this.showNotification('Could not list Ollama models', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwOllamaSel() {
+            const btn = document.getElementById('btn-aiw-ollama-rm');
+            if (btn) btn.disabled = this._aiwChecked('aiw-ollama-pick').length === 0;
+        },
+
+        async aiwOllamaRemove() {
+            const names = this._aiwChecked('aiw-ollama-pick');
+            if (!names.length) return;
+            const loaded = (this._aiw.ollama?.models || []).filter(m => names.includes(m.name) && m.loaded);
+            if (!confirm(`Remove ${names.length} Ollama model(s) with "ollama rm"?\n\n${names.map(n => '  • ' + n).join('\n')}` +
+                         (loaded.length ? `\n\n${loaded.length} of them are loaded right now.` : '') +
+                         `\n\nThis is permanent; re-download with "ollama pull".`)) return;
+            const out = document.getElementById('aiw-ollama-result');
+            const { data: d } = await this._aiwPost('/api/ollama/remove', { names, confirm: true });
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+            const lines = [];
+            if (d.removed.length) lines.push(`✓ Removed: ${d.removed.map(esc).join(', ')}`);
+            d.refused.forEach(r => lines.push(`✗ ${esc(r.path)} — ${esc(r.reason)}`));
+            d.errors.forEach(r => lines.push(`✗ ${esc(r.path)} — ${esc(r.error)}`));
+            out.innerHTML = this._aiwNote(lines.join('<br>'), d.errors.length || d.refused.length ? 'warn' : 'ok');
+            if (d.removed.length) this.showNotification(`Removed ${d.removed.length} Ollama model(s)`, 'success');
+            this.aiwOllamaList();
+        },
+
         // ── #3 GPU contention (advisory) ──────────────────────
         async aiwContention() {
             const btn = document.getElementById('btn-aiw-contention');

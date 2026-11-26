@@ -465,3 +465,92 @@ def scan_hf_repos():
             "older_revision_fmt": format_bytes(reclaim_older),
             "note": ("Last-accessed dates come from file times; Windows may not update "
                      "access times, so treat them as approximate.")}
+
+
+# ─── #6 Ollama models (via the ollama CLI) ─────────────────────
+OLLAMA_UNUSED_DAYS = 30
+_OLLAMA_NAME = re.compile(r"^[A-Za-z0-9._:/@-]+$")
+_AGO = re.compile(r"(\d+|an?|about an?)\s+(second|minute|hour|day|week|month|year)s?\s+ago", re.I)
+_AGO_DAYS = {"second": 0, "minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30, "year": 365}
+
+
+def _ago_days(text):
+    """Days from an `ollama list` MODIFIED cell ("3 weeks ago"), or None."""
+    m = _AGO.search(text or "")
+    if not m:
+        return None
+    n = m.group(1).lower()
+    count = 1 if n in ("a", "an", "about a", "about an") else int(n)
+    return count * _AGO_DAYS[m.group(2).lower()]
+
+
+def _parse_ollama_list(out):
+    """`ollama list` rows. Parsed by token position, not column width: names
+    and IDs never contain spaces, SIZE is "<number> <unit>", and MODIFIED is
+    the rest. (Long names can leave a single space before the next column.)"""
+    rows = []
+    for line in (out or "").splitlines()[1:]:
+        t = line.split()
+        if len(t) < 4:
+            continue
+        if re.match(r"^[\d.]+$", t[2]) and len(t) >= 4:
+            size, rest = f"{t[2]} {t[3]}", t[4:]
+        else:
+            size, rest = t[2], t[3:]
+        rows.append({"name": t[0], "id": t[1], "size": size, "modified": " ".join(rest)})
+    return rows
+
+
+def _size_to_bytes(text):
+    m = re.match(r"([\d.]+)\s*(B|KB|MB|GB|TB)", (text or "").strip(), re.I)
+    if not m:
+        return 0
+    mult = {"B": 1, "KB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3, "TB": 1000 ** 4}[m.group(2).upper()]
+    return int(float(m.group(1)) * mult)
+
+
+def ollama_models(run=None):
+    """Pulled Ollama models with size, pull age and whether each is loaded now.
+
+    Uses the ollama CLI. Without it, lists from the models folder (via the
+    existing scan_ollama) and marks the result report-only.
+    """
+    from scanners.network import run_cmd
+    run = run or run_cmd
+    rc, out = run(["ollama", "list"], 30)
+    if rc != 0:
+        folder = scan_ollama()
+        cli_missing = rc == -1 and "not found" in (out or "").lower()
+        reason = ("The ollama command is not installed or not on PATH."
+                  if cli_missing else f"`ollama list` failed: {(out or '').strip()[:160]}")
+        return {"cli": False, "report_only": True, "server_running": False,
+                "present": folder["present"],
+                "models": [{"name": m["name"], "bytes": m["bytes"], "bytes_fmt": m["bytes_fmt"],
+                            "modified": "", "loaded": False, "unused": False, "removable": False}
+                           for m in folder.get("models", [])],
+                "note": reason + (" Models found in the Ollama folder are listed for reference; "
+                                  "remove them with Ollama itself." if folder["present"]
+                                  else " No Ollama models folder was found either.")}
+    loaded = set()
+    rc_ps, out_ps = run(["ollama", "ps"], 30)
+    if rc_ps == 0:
+        loaded = {line.split()[0] for line in (out_ps or "").splitlines()[1:] if line.strip()}
+    models = []
+    for r in _parse_ollama_list(out):
+        name = r.get("name", "")
+        if not name or not _OLLAMA_NAME.match(name):
+            continue
+        days = _ago_days(r.get("modified", ""))
+        is_loaded = name in loaded
+        size = _size_to_bytes(r.get("size", ""))
+        models.append({"name": name, "id": r.get("id", ""), "bytes": size,
+                       "bytes_fmt": r.get("size", "") or format_bytes(size),
+                       "modified": r.get("modified", ""), "pulled_days_ago": days,
+                       "loaded": is_loaded, "removable": True,
+                       "unused": (not is_loaded) and days is not None and days >= OLLAMA_UNUSED_DAYS})
+    models.sort(key=lambda m: m["bytes"], reverse=True)
+    return {"cli": True, "report_only": False, "server_running": rc_ps == 0, "present": True,
+            "models": models,
+            "note": ("Ollama does not record when a model was last used. 'Unused' means not "
+                     f"loaded right now and pulled {OLLAMA_UNUSED_DAYS}+ days ago. Blobs shared "
+                     "between tags are only freed when no remaining tag uses them.")}

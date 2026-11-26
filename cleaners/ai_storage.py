@@ -120,3 +120,44 @@ def collapse_hf_ids(ids):
     """A whole-repo selection makes its revision selections redundant."""
     whole = {i.split("|", 1)[0] for i in ids if i.endswith("|*")}
     return [i for i in ids if i.endswith("|*") or i.split("|", 1)[0] not in whole]
+
+
+# ─── #6 Ollama: remove SELECTED models via `ollama rm` ─────────
+def ollama_remove(names, listed, confirm=False, run=None):
+    """Remove each selected model with `ollama rm <name>`. Never deletes blob
+    files directly — Ollama manages its own store and shared layers.
+
+    ``listed`` is the set of names from the latest `ollama list` report.
+    """
+    from scanners.network import run_cmd
+    from scanners.ai_storage import _OLLAMA_NAME
+    run = run or run_cmd
+    if not confirm:
+        return _confirm_required("models")
+    names = [n for n in (names or []) if n]
+    if not names:
+        return {"status": "error", "message": "No models selected."}, 400
+    op = activity_log.start("ollama_remove")
+    removed, refused, errors = [], [], []
+    for name in names:
+        if name not in listed or not _OLLAMA_NAME.match(name):
+            refused.append({"path": name, "reason": "not in the current model list — refresh first"})
+            continue
+        rc, out = run(["ollama", "rm", name], 120)
+        if rc == 0:
+            removed.append(name)
+            log_activity(f"Ollama: removed model {name} (ollama rm) — user-selected", "SUCCESS")
+        else:
+            errors.append({"path": name, "error": (out or f"exit {rc}").strip()[:300]})
+    activity_log.add_section(op, "Ollama models (ollama rm)", count=len(removed),
+                             items=[{"path": n, "bytes": 0, "action": "ollama rm",
+                                     "destination": "Removed by Ollama"} for n in removed],
+                             skipped=refused, errors=errors, permanent=True,
+                             note="Removed through Ollama's own command. Re-download with `ollama pull <name>`.")
+    activity_log.finish(op, status="completed" if removed else ("failed" if errors else "blocked"),
+                        message=f"{len(removed)} Ollama model(s) removed.")
+    if removed:
+        log_undo("permanent", f"Ollama models removed: {', '.join(removed)}",
+                 {"models": removed, "redownload": " ; ".join(f"ollama pull {n}" for n in removed)})
+    return {"status": "ok", "removed": removed, "refused": refused, "errors": errors,
+            "log_id": (op or {}).get("id", "")}, 200

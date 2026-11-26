@@ -8,13 +8,14 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
-from cleaners.ai_storage import recycle_selected, hf_catalog, collapse_hf_ids
-from scanners.ai_storage import scan_hf_repos
+from cleaners.ai_storage import (recycle_selected, hf_catalog, collapse_hf_ids,
+                                 ollama_remove)
+from scanners.ai_storage import scan_hf_repos, ollama_models
 
 bp = Blueprint("ai_manage", __name__)
 
 _lock = threading.Lock()
-_last = {"hf": {}}
+_last = {"hf": {}, "ollama": set()}
 
 
 # ─── #5 HuggingFace cache manager ──────────────────────────────
@@ -39,4 +40,25 @@ def api_hf_cache_remove():
     if code == 200:
         with _lock:
             _last["hf"] = hf_catalog(scan_hf_repos())
+    return jsonify(payload), code
+
+
+# ─── #6 Ollama model manager ───────────────────────────────────
+@bp.route("/api/ollama/models")
+def api_ollama_models():
+    report = ollama_models()
+    with _lock:
+        _last["ollama"] = {m["name"] for m in report["models"] if m.get("removable")}
+    return jsonify(report)
+
+
+@bp.route("/api/ollama/remove", methods=["POST"])
+def api_ollama_remove():
+    data = request.get_json(silent=True) or {}
+    with _lock:
+        listed = set(_last["ollama"])
+    payload, code = ollama_remove(data.get("names"), listed, confirm=bool(data.get("confirm")))
+    if code == 200:
+        with _lock:
+            _last["ollama"] -= set(payload["removed"])
     return jsonify(payload), code

@@ -93,6 +93,7 @@
                 this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
             }
             if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
+            if (page === 'aiw-session') this.aiwPowerLoad();
         },
 
         // ── #9 Dataset sprawl (report only) ───────────────────
@@ -119,6 +120,51 @@
                 clearInterval(this[key]); this[key] = null;
                 onDone(d);
             }, ms || 1200);
+        },
+
+        // ── #12 Power plan (reversible) ───────────────────────
+        async aiwPowerLoad() {
+            const el = document.getElementById('aiw-power');
+            try {
+                const d = await this._aiwGet('/api/power-plan');
+                this._aiw.power = d;
+                if (d.error) { el.innerHTML = this._aiwNote(`Power plans could not be read: ${esc(d.error)}`, 'warn'); return; }
+                const btn = (target, plan, label) => plan
+                    ? `<button class="btn btn-primary" onclick="App.aiwPowerSet('${target}')" ${d.active && d.active.guid === plan.guid ? 'disabled' : ''}>⚡ Switch to ${esc(plan.name || label)}</button>`
+                    : `<span class="aiw-sub" style="display:inline;">${label}: not available on this machine</span>`;
+                el.innerHTML = `<div class="aiw-kv" style="margin-bottom:10px;">
+                        <span>Active plan</span><span>${esc(d.active ? d.active.name : 'unknown')} ${d.on_compute_plan ? this._aiwFlag('good', 'compute plan') : ''}</span>
+                        <span>Saved to restore</span><span>${d.prior ? esc(d.prior.name) : '—'}</span>
+                    </div>
+                    <div class="aiw-actions">
+                        ${btn('high', d.high, 'High Performance')}
+                        ${btn('ultimate', d.ultimate, 'Ultimate Performance')}
+                        ${d.prior ? `<button class="btn btn-outline" onclick="App.aiwPowerRestore()">↩ Restore ${esc(d.prior.name)}</button>` : ''}
+                    </div>`;
+            } catch (e) {
+                el.innerHTML = this._aiwNote('Power plans could not be read.', 'warn');
+            }
+        },
+
+        async aiwPowerSet(target) {
+            const plan = this._aiw.power && this._aiw.power[target];
+            if (!plan) return;
+            if (!confirm(`Switch the power plan to "${plan.name}" for a compute session?\n\n` +
+                         `Your current plan (${this._aiw.power.active ? this._aiw.power.active.name : 'unknown'}) is saved and ` +
+                         `can be restored with one click or from the Undo log.`)) return;
+            const { data: d } = await this._aiwPost('/api/power-plan/set', { target, confirm: true });
+            document.getElementById('aiw-power-result').innerHTML =
+                this._aiwNote(esc(d.message || 'Done.'), d.status === 'ok' ? 'ok' : (d.status === 'noop' ? '' : 'bad'));
+            this.aiwPowerLoad();
+        },
+
+        async aiwPowerRestore() {
+            const prior = this._aiw.power && this._aiw.power.prior;
+            if (!prior || !confirm(`Restore the power plan to "${prior.name}"?`)) return;
+            const { data: d } = await this._aiwPost('/api/power-plan/restore', { confirm: true });
+            document.getElementById('aiw-power-result').innerHTML =
+                this._aiwNote(esc(d.message || 'Done.'), d.status === 'ok' ? 'ok' : 'warn');
+            this.aiwPowerLoad();
         },
 
         // ── #11 Free inactive memory (EmptyWorkingSet) ────────

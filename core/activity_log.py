@@ -78,6 +78,7 @@ OPERATION_LABELS = {
     "docker_prune": "Docker prune",
     "run_outputs": "Training run-output removal",
     "ram_trim": "Inactive memory trimmed",
+    "power_plan": "Power plan change",
 }
 
 # Where an item went, by the action the deleter reported.

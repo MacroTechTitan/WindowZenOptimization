@@ -29,3 +29,6 @@ network_state.json
 
 # VC++ redistributable fetched by build_installer.bat for installer.nsi
 redist/
+
+# Prior power plan / quiet-mode state saved by the AI Workstation toggles
+workstation_state.json

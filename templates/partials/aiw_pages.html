@@ -248,4 +248,23 @@
                         <div id="aiw-ram-result" class="aiw-result"></div>
                     </div>
                 </div>
+
+                <!-- #12 Power-plan switch -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x26A1; Power Plan for a Compute Session</span>
+                        <div class="btn-group">
+                            <button class="btn btn-outline" onclick="App.aiwPowerLoad()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            High / Ultimate Performance keep the CPU at higher clocks and stop it parking cores, so a long run is not
+                            slowed by power saving. They use more power and run warmer. <strong>Your current plan is saved first and
+                            restored exactly</strong> (also from the Undo log).
+                        </div>
+                        <div id="aiw-power"><div class="aiw-empty">Loading&hellip;</div></div>
+                        <div id="aiw-power-result" class="aiw-result"></div>
+                    </div>
+                </div>
             </div>

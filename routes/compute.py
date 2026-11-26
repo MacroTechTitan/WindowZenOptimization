@@ -9,7 +9,9 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
+from cleaners.power import set_compute_plan, restore_plan
 from cleaners.processes import ram_processes, trim_ram, is_elevated, RAM_TRIM_NOTE
+from scanners.power import power_report
 
 bp = Blueprint("compute", __name__)
 
@@ -33,4 +35,24 @@ def api_ram_trim():
         allowed = set(_last["ram"])
     payload, code = trim_ram(data.get("tokens"), allowed, confirm=bool(data.get("confirm")),
                              standby=bool(data.get("standby")))
+    return jsonify(payload), code
+
+
+# ─── #12 Power-plan switch (reversible) ────────────────────────
+@bp.route("/api/power-plan")
+def api_power_plan():
+    return jsonify(power_report())
+
+
+@bp.route("/api/power-plan/set", methods=["POST"])
+def api_power_plan_set():
+    data = request.get_json(silent=True) or {}
+    payload, code = set_compute_plan(data.get("target"), confirm=bool(data.get("confirm")))
+    return jsonify(payload), code
+
+
+@bp.route("/api/power-plan/restore", methods=["POST"])
+def api_power_plan_restore():
+    data = request.get_json(silent=True) or {}
+    payload, code = restore_plan(confirm=bool(data.get("confirm")))
     return jsonify(payload), code

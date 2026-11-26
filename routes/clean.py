@@ -398,6 +398,13 @@ def api_undo():
             elif action_type == "recycle":
                 msg = (f"Not restored automatically — the items are in the Recycle Bin. "
                        f"Open it and choose Restore: {entry.get('description', '')}")
+            elif action_type == "power_plan":
+                from cleaners.power import restore_plan
+                payload, code = restore_plan(confirm=True)
+                if code >= 400:
+                    return jsonify({"status": "error", "message": payload.get("message", "")}), code
+                msg = f"Undo: {payload.get('message', '')}"
+                log_activity(msg, "SUCCESS")
             elif action_type == "process_kill":
                 names = ", ".join(sorted({p.get("name", "") for p in details.get("processes", [])}))
                 msg = (f"Cannot undo: terminated processes can't be brought back by the app. "

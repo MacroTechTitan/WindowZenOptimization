@@ -69,6 +69,8 @@ OPERATION_LABELS = {
     "legacy_large_files": "Large-file removal",
     "browser_cache": "Browser cache clear",
     "hibernation": "Hibernation disabled",
+    # v1.3 AI Workstation
+    "process_terminate": "Process termination",
 }
 
 # Where an item went, by the action the deleter reported.

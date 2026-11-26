@@ -387,6 +387,11 @@ def api_undo():
             elif action_type == "delete":
                 msg = f"Cannot undo deletion (file permanently removed): {details.get('path', '')}"
                 log_activity(f"Undo requested for deletion — file cannot be restored: {details.get('path')}", "WARN")
+            elif action_type == "process_kill":
+                names = ", ".join(sorted({p.get("name", "") for p in details.get("processes", [])}))
+                msg = (f"Cannot undo: terminated processes can't be brought back by the app. "
+                       f"Restart them yourself if needed: {names}")
+                log_activity(f"Undo requested for process termination — not reversible ({names})", "WARN")
             elif action_type == "startup_toggle":
                 name = details.get("name", "")
                 hive = details.get("hive", "HKCU")

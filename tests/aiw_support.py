@@ -75,26 +75,58 @@ class FakePS:
         return {}
 
 
+class Dummy:
+    """Handle to a spawned dummy process (by PID; it is not our child)."""
+    def __init__(self, pid):
+        self.pid = pid
+
+
 def spawn_dummy(hold_mb=0, seconds=120):
     """Start a throwaway python process (optionally holding RAM) for tests.
 
-    The caller MUST clean it up with ``reap``. It is the only kind of process
+    It is launched through a short-lived intermediate so it is NOT a child
+    of the test process: the app protects its own descendants, and a real
+    user's AI worker is never the app's child either. Because the
+    intermediate exits, the dummy is also an orphan (parent gone).
+
+    The caller MUST clean it up with ``reap``. Dummies are the only processes
     the action tests are allowed to kill, suspend or trim.
     """
+    import psutil
     code = ("import time\n"
             f"buf = bytearray({int(hold_mb)} * 1024 * 1024)\n"
             "for i in range(0, len(buf), 4096): buf[i] = 1\n"
             f"time.sleep({int(seconds)})\n")
+    launcher = ("import subprocess, sys\n"
+                f"p = subprocess.Popen([sys.executable, '-c', {code!r}], "
+                "creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))\n"
+                "print(p.pid)\n")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    proc = subprocess.Popen([sys.executable, "-c", code], creationflags=flags)
-    time.sleep(1.5 if hold_mb else 0.5)
-    return proc
+    out = subprocess.run([sys.executable, "-c", launcher], capture_output=True,
+                         text=True, timeout=30, creationflags=flags)
+    pid = int(out.stdout.strip())
+    deadline = time.time() + 20
+    target = hold_mb * 1024 * 1024 * 0.8
+    while time.time() < deadline:
+        try:
+            if psutil.Process(pid).memory_info().rss >= target:
+                break
+        except psutil.Error:
+            break
+        time.sleep(0.2)
+    return Dummy(pid)
 
 
-def reap(proc):
+def reap(dummy):
+    import psutil
     try:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait(timeout=10)
-    except Exception:
+        p = psutil.Process(dummy.pid)
+        if p.is_running():
+            try:
+                p.resume()       # a suspended dummy must not be left frozen
+            except psutil.Error:
+                pass
+            p.kill()
+            p.wait(timeout=10)
+    except psutil.Error:
         pass

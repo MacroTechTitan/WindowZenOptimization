@@ -144,6 +144,68 @@
                 : this._aiwEmpty('No process is using GPU memory right now.'));
         },
 
+        // ── #2 VRAM reclaimer (confirm-per-process) ───────────
+        async aiwVramList() {
+            const btn = document.getElementById('btn-aiw-vram-list');
+            const el = document.getElementById('aiw-vram-list');
+            this._aiwBusy(btn, true, 'Listing…');
+            document.getElementById('aiw-vram-result').innerHTML = '';
+            try {
+                const d = await this._aiwGet('/api/vram/holders');
+                this._aiw.vram = d;
+                const rows = d.processes || [];
+                const amount = d.mode === 'vram' ? 'VRAM' : 'RAM';
+                el.innerHTML = this._aiwNote(esc(d.note), d.mode === 'vram' ? '' : 'warn') + (rows.length
+                    ? this._aiwTable([
+                        { label: '', html: r => r.protected
+                            ? `<span title="${esc(r.protected_reason)}">🔒</span>`
+                            : `<input type="checkbox" class="aiw-vram-pick" value="${esc(r.token)}" onchange="App._aiwVramSel()">` },
+                        { label: 'Process', html: r => `${esc(r.name)} <span class="aiw-sub">PID ${r.pid}${r.ai_label ? ' · ' + esc(r.ai_label) : ''}${r.protected ? ' · protected: ' + esc(r.protected_reason) : ''}</span>` },
+                        { label: amount, num: true, html: r => esc(d.mode === 'vram' ? r.vram_fmt : r.rss_fmt) },
+                        { label: 'Uptime', num: true, html: r => esc(r.uptime) },
+                        { label: 'Flag', html: r => r.likely_stale
+                            ? `${this._aiwFlag('warn', 'likely stale')}<span class="aiw-sub">${esc(r.stale_reasons.join('; '))}</span>` : '' },
+                    ], rows, r => r.protected ? 'aiw-muted' : '')
+                    : this._aiwEmpty(d.mode === 'vram' ? 'No process is holding VRAM.' : 'No AI-tool processes are running.'));
+                this._aiwVramSel();
+            } catch (e) {
+                this.showNotification('Could not list VRAM holders', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwVramSel() {
+            const n = this._aiwChecked('aiw-vram-pick').length;
+            const btn = document.getElementById('btn-aiw-vram-kill');
+            if (btn) btn.disabled = n === 0;
+        },
+
+        async aiwVramTerminate(elevateTokens) {
+            const tokens = elevateTokens || this._aiwChecked('aiw-vram-pick');
+            if (!tokens.length) return;
+            const rows = (this._aiw.vram?.processes || []).filter(r => tokens.includes(r.token));
+            const list = rows.map(r => `  • ${r.name} (PID ${r.pid}) — ${r.vram_fmt !== '—' ? r.vram_fmt + ' VRAM' : r.rss_fmt + ' RAM'}`).join('\n');
+            const question = elevateTokens
+                ? `Retry as Administrator? Windows will show a UAC prompt for each:\n\n${list}`
+                : `Terminate ${rows.length} process(es)?\n\n${list}\n\nAny unsaved work in them is lost. This cannot be undone.`;
+            if (!confirm(question)) return;
+            const out = document.getElementById('aiw-vram-result');
+            const { data: d } = await this._aiwPost('/api/vram/terminate', { tokens, confirm: true, elevate: !!elevateTokens });
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+            const lines = [];
+            if (d.terminated.length) lines.push(`✓ Terminated: ${d.terminated.map(t => esc(t.name) + ' (PID ' + t.pid + ')').join(', ')}`);
+            if (d.elevated.length) lines.push(`⏳ Elevated request sent for: ${d.elevated.map(t => esc(t.name)).join(', ')}`);
+            d.refused.forEach(r => lines.push(`✗ ${esc(r.name || r.token)} — ${esc(r.reason)}`));
+            d.errors.forEach(r => lines.push(`✗ ${esc(r.name)} — ${esc(r.message)}`));
+            d.needs_elevation.forEach(r => lines.push(`🔐 ${esc(r.name)} (PID ${r.pid}) — needs Administrator`));
+            out.innerHTML = this._aiwNote(lines.join('<br>'), d.terminated.length ? 'ok' : 'warn');
+            if (d.terminated.length) this.showNotification(`Terminated ${d.terminated.length} process(es)`, 'success');
+            if (d.needs_elevation.length && !elevateTokens) {
+                return this.aiwVramTerminate(d.needs_elevation.map(r => r.token));
+            }
+            this.refreshLogs && this.refreshLogs();
+            setTimeout(() => this.aiwVramList(), 1200);
+        },
+
         async dashGpuRefresh() {
             const body = document.getElementById('dash-gpu-body');
             if (!body) return;

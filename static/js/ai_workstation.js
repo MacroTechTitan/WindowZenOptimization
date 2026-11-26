@@ -132,6 +132,36 @@
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
         },
 
+        // ── #15 Thermal & throttle watch (report only) ────────
+        async aiwThermal() {
+            const btn = document.getElementById('btn-aiw-thermal');
+            const el = document.getElementById('aiw-thermal');
+            this._aiwBusy(btn, true, 'Reading…');
+            try {
+                const d = await this._aiwGet('/api/thermal');
+                const cpu = d.cpu;
+                el.innerHTML = this._aiwNote(esc(d.note), d.throttling_now ? 'bad' : '') +
+                    this._aiwTable([
+                        { label: 'GPU', html: g => `${esc(g.name)}${(g.throttle_reasons || []).length ? `<span class="aiw-sub">${g.throttle_reasons.map(t => esc(t.label)).join(', ')}</span>` : ''}` },
+                        { label: 'Temp', num: true, html: g => g.temp_c == null ? '—' : esc(g.temp_c) + ' °C' },
+                        { label: 'Busy', num: true, html: g => g.util_percent == null ? '—' : esc(g.util_percent) + '%' },
+                        { label: 'Status', html: g => `${this._aiwFlag(g.level)} <span class="aiw-sub" style="display:inline;">${esc(g.text)}</span>` },
+                    ], d.gpus) +
+                    `<div class="aiw-section" style="margin-top:12px;"><div class="aiw-section-title">CPU</div>
+                        <div class="aiw-kv">
+                            <span>Load now</span><span>${esc(cpu.load_percent)}%</span>
+                            <span>Performance</span><span>${cpu.performance_percent == null ? '—' : esc(cpu.performance_percent) + '% of rated'}</span>
+                            <span>Limit</span><span>${esc(cpu.limit_text)}</span>
+                            <span>Temperature</span><span>${esc(cpu.temp_text)}</span>
+                        </div>
+                        ${cpu.temps.map(t => `<div class="aiw-sub">${esc(t.name)}: ${esc(t.c)} °C — ${esc(t.source)}</div>`).join('')}
+                    </div>` +
+                    (d.flags.length ? `<div>${this._aiwFlags(d.flags)}</div>` : '');
+            } catch (e) {
+                this.showNotification('Thermal read failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #14 Page-file advisor (advice only) ───────────────
         async aiwPagefile() {
             const btn = document.getElementById('btn-aiw-pf');

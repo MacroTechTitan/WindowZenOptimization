@@ -312,4 +312,22 @@
                         <div id="aiw-pf"><div class="aiw-empty">Press <strong>Check</strong>.</div></div>
                     </div>
                 </div>
+
+                <!-- #15 Thermal / throttle watch -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F321; Thermal &amp; Throttle Watch</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-thermal" onclick="App.aiwThermal()">&#x1F50D; Read now</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Report only. GPU temperature and throttle reasons (NVIDIA), CPU temperature where Windows exposes a
+                            sensor, and whether Windows is holding the CPU below its rated performance. Read it while your job is
+                            running &mdash; an idle machine always reads cool.
+                        </div>
+                        <div id="aiw-thermal"><div class="aiw-empty">Press <strong>Read now</strong>.</div></div>
+                    </div>
+                </div>
             </div>

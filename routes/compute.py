@@ -17,6 +17,7 @@ from cleaners.processes import (ram_processes, trim_ram, is_elevated, RAM_TRIM_N
 from scanners.gpu import gpu_status
 from scanners.pagefile import pagefile_advice
 from scanners.power import power_report
+from scanners.thermal import thermal_report
 
 bp = Blueprint("compute", __name__)
 
@@ -111,3 +112,9 @@ def api_pagefile_advice():
     except Exception:
         pass
     return jsonify(pagefile_advice(largest_vram=largest_vram, largest_model_bytes=largest_model))
+
+
+# ─── #15 Thermal / throttle watch (report only) ────────────────
+@bp.route("/api/thermal")
+def api_thermal():
+    return jsonify(thermal_report())

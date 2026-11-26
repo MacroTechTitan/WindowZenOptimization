@@ -133,6 +133,24 @@
                 ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
         },
 
+        // ── #18 Local AI endpoints (report only) ──────────────
+        async aiwAiPorts() {
+            const btn = document.getElementById('btn-aiw-ports');
+            const el = document.getElementById('aiw-ports');
+            this._aiwBusy(btn, true, 'Scanning…');
+            try {
+                const d = await this._aiwGet('/api/ai-ports');
+                el.innerHTML = this._aiwNote(esc(d.message), d.exposed_count ? 'warn' : 'ok') + this._aiwTable([
+                    { label: 'Port', num: true, html: e => esc(e.port) },
+                    { label: 'Program', html: e => `${esc(e.process || 'unknown')} <span class="aiw-sub">PID ${esc(e.pid || '—')}${e.ai_tool ? ' · ' + esc(e.ai_tool) : ''}</span>` },
+                    { label: 'Usually', html: e => esc(e.usual_service || '—') },
+                    { label: 'Reachable', html: e => `${this._aiwFlag(e.exposed ? 'watch' : (e.this_app ? 'info' : 'good'), e.exposed ? 'network' : 'this PC')}<span class="aiw-sub">${esc(e.address)} · ${esc(e.note)}</span>` },
+                ], d.endpoints);
+            } catch (e) {
+                this.showNotification('Port scan failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #17 Disk-full guard (alert only) ──────────────────
         _aiwDiskRender(d) {
             const el = document.getElementById('aiw-disk');

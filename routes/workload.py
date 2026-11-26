@@ -5,6 +5,7 @@ drive; it never deletes anything.
 """
 from flask import Blueprint, jsonify, request
 
+from scanners.ai_ports import ai_ports
 from scanners.ai_processes import ai_processes
 from scanners.disk_guard import drives, watcher
 
@@ -43,3 +44,10 @@ def api_disk_guard_watch():
 @bp.route("/api/disk-guard/stop", methods=["POST"])
 def api_disk_guard_stop():
     return jsonify({"status": "ok", "watch": watcher.stop()})
+
+
+
+# ─── #18 Local-AI port / endpoint map (report only) ────────────
+@bp.route("/api/ai-ports")
+def api_ai_ports():
+    return jsonify(ai_ports())

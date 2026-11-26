@@ -370,4 +370,23 @@
                         <div id="aiw-disk"><div class="aiw-empty">Loading&hellip;</div></div>
                     </div>
                 </div>
+
+                <!-- #18 Local-AI port map -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F50C; Local AI Endpoints</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-ports" onclick="App.aiwAiPorts()">&#x1F50D; Scan ports</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Read only. What is listening on well-known local-AI ports (Ollama 11434, LM Studio 1234, Gradio 7860,
+                            ComfyUI 8188, Jupyter 8888, &hellip;) or is owned by an AI tool, and the program behind it. Endpoints
+                            reachable from your network are flagged. The full list of every listener is in
+                            <a href="javascript:void(0)" onclick="App.showPage('cybersecurity')">Cybersecurity</a>.
+                        </div>
+                        <div id="aiw-ports"><div class="aiw-empty">Press <strong>Scan ports</strong>.</div></div>
+                    </div>
+                </div>
             </div>

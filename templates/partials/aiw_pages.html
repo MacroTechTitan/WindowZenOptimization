@@ -163,3 +163,38 @@
                     </div>
                 </div>
             </div>
+
+
+            <!-- DATASETS & RUNS (Group B: #9–#10) -->
+            <div class="page" id="page-aiw-datasets">
+                <div class="aiw-section">
+                    <div class="aiw-section-title">Folders to scan (used by both tools below)</div>
+                    <div id="aiw-ds-roots"><span style="color:var(--text-muted);font-size:12px;">Loading&hellip;</span></div>
+                    <div class="aiw-actions">
+                        <input type="text" id="aiw-ds-custom-path" class="aiw-input" style="width:300px;" placeholder="Or add a folder&hellip;  D:\ML"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault();App.addCustomRoot('aiw-ds');}">
+                        <button class="btn btn-outline" style="padding:6px 12px;font-size:11px;" onclick="App.addCustomRoot('aiw-ds')">+ Add folder</button>
+                        <span id="aiw-ds-custom-status" style="font-family:'JetBrains Mono',monospace;font-size:10px;"></span>
+                    </div>
+                </div>
+
+                <!-- #9 Dataset-sprawl finder (report only) -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F5C2; Dataset Sprawl</span>
+                        <div class="btn-group">
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">MIN MB</span>
+                            <input type="number" id="aiw-ds-min" class="aiw-input" value="100" min="1" style="width:80px;">
+                            <button class="btn btn-primary" id="btn-aiw-ds-scan" onclick="App.aiwDatasetsScan()">&#x1F50D; Find</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            <strong>Report only.</strong> Large <code>.parquet .csv .arrow .bin .safetensors .pt .pth .gguf .npz .tar</code>
+                            files (and similar) found <em>outside</em> the HuggingFace, Ollama, LM Studio, ComfyUI and torch folders, grouped by folder.
+                            Nothing is opened or downloaded. To delete one, use <strong>Large Files</strong> (per file, Recycle Bin).
+                        </div>
+                        <div id="aiw-ds-list"><div class="aiw-empty">Pick folders and press <strong>Find</strong>.</div></div>
+                    </div>
+                </div>
+            </div>

@@ -725,3 +725,111 @@ def docker_report(run=None, which=None):
                            "base images you will have to pull again), all stopped containers, unused "
                            "networks and the build cache. Volumes are not touched."},
             "note": "Each category runs Docker's own scoped prune command. Volumes are never pruned."}
+
+
+
+# ─── Shared walker for #9 / #10: user-selected roots only ──────
+_WALK_SKIP_DIRS = {"$recycle.bin", "system volume information", ".git", "node_modules",
+                   "site-packages", "__pycache__", ".venv", "venv", ".tox", ".cache"}
+
+
+def known_model_dirs():
+    """Stores the AI managers already own (#5/#6 and the AI Storage Report).
+    #9 must not report files inside them as 'sprawl'."""
+    dirs = list(hf_hub_dirs())
+    for fn in (scan_ollama, scan_lmstudio, scan_comfyui, scan_torch_hub):
+        try:
+            e = fn()
+            if e.get("present"):
+                dirs.append(e["path"])
+        except Exception:
+            pass
+    return [os.path.normcase(os.path.abspath(d)) for d in dirs if d]
+
+
+def _under_any(path, roots):
+    p = os.path.normcase(os.path.abspath(path))
+    return any(p == r or p.startswith(r + os.sep) for r in roots)
+
+
+def walk_user_roots(roots, skip_roots=()):
+    """Yield (dirpath, dirnames, filenames) over USER-SELECTED roots, applying
+    the same exclusions as the other finders. ``dirnames`` may be pruned by
+    the caller. Roots are validated by routes.scanroots before they get here."""
+    from core.safety import is_excluded_path
+    skip_roots = list(skip_roots)
+    for root in roots:
+        excluded, _ = is_excluded_path(root)
+        if excluded or not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            keep = []
+            for d in dirnames:
+                sub = os.path.join(dirpath, d)
+                if d.lower() in _WALK_SKIP_DIRS or is_excluded_path(sub)[0] or _under_any(sub, skip_roots):
+                    continue
+                keep.append(d)
+            dirnames[:] = keep
+            yield dirpath, dirnames, filenames
+
+
+# ─── #9 Dataset sprawl (report only) ───────────────────────────
+DATASET_EXTS = {".parquet", ".csv", ".arrow", ".bin", ".safetensors", ".pt", ".pth",
+                ".gguf", ".npz", ".tar", ".jsonl", ".feather", ".h5", ".ckpt", ".onnx"}
+DATASET_MIN_MB = 100
+MAX_DATASET_FILES = 2000
+
+
+def find_datasets(roots, min_mb=DATASET_MIN_MB):
+    """Large dataset/weight-shaped files OUTSIDE known model stores, grouped
+    by folder. Reads attributes only — never opens a file, and skips
+    online-only cloud placeholders so nothing is downloaded."""
+    from core.safety import is_cloud_placeholder
+    threshold = max(1, int(min_mb)) * 1024 * 1024
+    model_dirs = known_model_dirs()
+    folders, files, truncated = {}, 0, False
+    root_totals = {r: 0 for r in roots}
+    for dirpath, _, filenames in walk_user_roots(roots, model_dirs):
+        for f in filenames:
+            ext = os.path.splitext(f)[1].lower()
+            if ext not in DATASET_EXTS:
+                continue
+            fp = os.path.join(dirpath, f)
+            try:
+                st = os.stat(fp, follow_symlinks=False)
+            except (OSError, ValueError):
+                continue
+            if st.st_size < threshold or is_cloud_placeholder(st):
+                continue
+            if files >= MAX_DATASET_FILES:
+                truncated = True
+                continue
+            files += 1
+            g = folders.setdefault(dirpath, {"folder": dirpath, "bytes": 0, "count": 0,
+                                             "files": [], "exts": set()})
+            g["bytes"] += st.st_size
+            g["count"] += 1
+            g["exts"].add(ext)
+            g["files"].append({"path": fp, "name": f, "bytes": st.st_size,
+                               "bytes_fmt": format_bytes(st.st_size),
+                               "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d")})
+            for r in roots:
+                if _under_any(fp, [os.path.normcase(os.path.abspath(r))]):
+                    root_totals[r] += st.st_size
+                    break
+    groups = sorted(folders.values(), key=lambda g: g["bytes"], reverse=True)
+    for g in groups:
+        g["exts"] = sorted(g["exts"])
+        g["bytes_fmt"] = format_bytes(g["bytes"])
+        g["files"].sort(key=lambda x: x["bytes"], reverse=True)
+        g["files"] = g["files"][:25]
+    total = sum(g["bytes"] for g in groups)
+    by_root = [{"root": r, "label": os.path.basename(r.rstrip("\\/")) or r,
+                "bytes": b, "bytes_fmt": format_bytes(b)} for r, b in root_totals.items() if b]
+    headline = (f"You have {format_bytes(total)} of datasets/weights in "
+                + ", ".join(x["label"] for x in by_root) + "." if total else
+                f"No dataset or weight files over {min_mb} MB were found in the chosen folders.")
+    return {"groups": groups, "by_root": by_root, "total_bytes": total,
+            "total_fmt": format_bytes(total), "files": files, "truncated": truncated,
+            "threshold_mb": int(min_mb), "headline": headline,
+            "excluded_model_dirs": model_dirs, "report_only": True}

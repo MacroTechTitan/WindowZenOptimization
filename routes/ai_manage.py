@@ -8,10 +8,14 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
+from core.util import log_activity
+from routes.scanroots import validate_root
+from scanners.largefiles import suggested_roots
+
 from cleaners.ai_storage import (recycle_selected, hf_catalog, collapse_hf_ids,
                                  ollama_remove, clean_package_caches, docker_prune)
 from scanners.ai_storage import (scan_hf_repos, ollama_models, package_caches,
-                                 docker_report)
+                                 docker_report, find_datasets, DATASET_MIN_MB)
 
 bp = Blueprint("ai_manage", __name__)
 
@@ -100,3 +104,55 @@ def api_docker_prune():
     payload, code = docker_prune(data.get("categories"), report, confirm=bool(data.get("confirm")),
                                  opt_in_system_prune_all=bool(data.get("opt_in_system_prune_all")))
     return jsonify(payload), code
+
+
+# ─── #9 Dataset-sprawl finder (report only) ────────────────────
+_datasets = {"status": "idle"}
+
+
+def _run_datasets(roots, min_mb):
+    try:
+        res = find_datasets(roots, min_mb)
+        _datasets.clear()
+        _datasets.update(res)
+        _datasets.update({"status": "complete", "roots": roots})
+        log_activity(f"Dataset-sprawl finder: {res['files']} file(s), {res['total_fmt']} "
+                     f"outside known model folders (report only)", "SUCCESS")
+    except Exception as e:
+        _datasets.update({"status": "error", "message": str(e)})
+        log_activity(f"Dataset-sprawl finder failed: {e}", "ERROR")
+
+
+def _validated_roots(raw):
+    ok, refused = [], []
+    for r in raw or []:
+        good, payload = validate_root(r)
+        if good:
+            ok.append(payload["path"])
+        else:
+            refused.append({"path": r, "reason": payload["message"]})
+    return ok, refused
+
+
+@bp.route("/api/datasets/scan", methods=["POST"])
+def api_datasets_scan():
+    data = request.get_json(silent=True) or {}
+    roots, refused = _validated_roots(data.get("roots"))
+    if not roots:
+        return jsonify({"status": "error", "refused": refused,
+                        "message": "Choose at least one folder to scan."}), 400
+    if _datasets.get("status") == "scanning":
+        return jsonify({"status": "already_running"})
+    try:
+        min_mb = max(1, int(data.get("min_mb") or DATASET_MIN_MB))
+    except (TypeError, ValueError):
+        min_mb = DATASET_MIN_MB
+    _datasets.clear()
+    _datasets.update({"status": "scanning"})
+    threading.Thread(target=_run_datasets, args=(roots, min_mb), daemon=True).start()
+    return jsonify({"status": "scanning", "roots": roots, "refused": refused})
+
+
+@bp.route("/api/datasets/report")
+def api_datasets_report():
+    return jsonify({**_datasets, "suggested_roots": suggested_roots()})

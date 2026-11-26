@@ -92,6 +92,65 @@
                 this._aiw.cachesLoaded = true;
                 this.aiwHfScan(); this.aiwOllamaList(); this.aiwDockerScan();
             }
+            if (page === 'aiw-datasets' && !this._aiw.dsRootsLoaded) this.aiwDatasetsLoadRoots();
+        },
+
+        // ── #9 Dataset sprawl (report only) ───────────────────
+        async aiwDatasetsLoadRoots() {
+            try {
+                const d = await this._aiwGet('/api/datasets/report');
+                this._aiw.dsRootsLoaded = true;
+                document.getElementById('aiw-ds-roots').innerHTML = (d.suggested_roots || []).map(r => `
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-secondary);cursor:pointer;display:block;">
+                        <input type="checkbox" class="aiw-ds-root" value="${esc(r.path)}" ${r.default_on ? 'checked' : ''} style="vertical-align:middle;">
+                        ${esc(r.label)} <span style="color:var(--text-muted);">${esc(r.path)}</span>
+                        ${r.cloud_synced ? `<span style="color:var(--accent-yellow);"> ☁ cloud-synced — online-only files are skipped</span>` : ''}
+                    </label>`).join('') || '<span style="color:var(--text-muted);font-size:12px;">No standard folders found — add one below.</span>';
+            } catch (e) { /* ignore */ }
+        },
+
+        async _aiwPoll(url, isDone, onDone, ms) {
+            const key = '_poll_' + url;
+            if (this[key]) clearInterval(this[key]);
+            this[key] = setInterval(async () => {
+                let d;
+                try { d = await this._aiwGet(url); } catch (e) { return; }
+                if (!isDone(d)) return;
+                clearInterval(this[key]); this[key] = null;
+                onDone(d);
+            }, ms || 1200);
+        },
+
+        async aiwDatasetsScan() {
+            const roots = this._aiwChecked('aiw-ds-root');
+            if (!roots.length) { this.showNotification('Select at least one folder', 'warning'); return; }
+            const min_mb = parseInt(document.getElementById('aiw-ds-min').value, 10) || 100;
+            const btn = document.getElementById('btn-aiw-ds-scan');
+            const el = document.getElementById('aiw-ds-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            el.innerHTML = this._aiwEmpty(`Scanning ${roots.length} folder(s)…`);
+            const { status, data } = await this._aiwPost('/api/datasets/scan', { roots, min_mb });
+            if (status !== 200) { this._aiwBusy(btn, false); el.innerHTML = this._aiwNote(esc(data.message || 'Refused.'), 'bad'); return; }
+            this._aiwPoll('/api/datasets/report', d => d.status !== 'scanning', d => {
+                this._aiwBusy(btn, false);
+                if (d.status === 'error') { el.innerHTML = this._aiwNote(esc(d.message), 'bad'); return; }
+                el.innerHTML = this._aiwNote(`<strong>${esc(d.headline)}</strong>` +
+                        (d.truncated ? `<br>Stopped listing at ${d.files} files.` : ''), d.total_bytes ? 'warn' : 'ok') +
+                    (d.groups || []).map(g => `
+                        <div class="aiw-section">
+                            <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;">
+                                <strong style="font-size:12px;flex:1;word-break:break-all;">${esc(g.folder)}</strong>
+                                <span class="mono" style="color:var(--accent-cyan);">${esc(g.bytes_fmt)}</span>
+                                ${this._revealBtnHtml(g.folder, 'Open folder')}
+                            </div>
+                            ${this._aiwTable([
+                                { label: 'File', html: f => esc(f.name) },
+                                { label: 'Size', num: true, html: f => esc(f.bytes_fmt) },
+                                { label: 'Modified', num: true, html: f => esc(f.modified) },
+                            ], g.files)}
+                        </div>`).join('') +
+                    (d.groups && d.groups.length ? `<div class="aiw-sub">To delete one, open <a href="javascript:void(0)" onclick="App.showPage('largefiles')">Large Files</a>, point it at the folder, and remove per file (Recycle Bin).</div>` : '');
+            });
         },
 
         // ── #1 GPU & VRAM monitor (read-only) ─────────────────

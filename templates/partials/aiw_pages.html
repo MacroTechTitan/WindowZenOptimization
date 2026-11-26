@@ -291,3 +291,25 @@
                     </div>
                 </div>
             </div>
+
+
+            <!-- MACHINE HEALTH (Group C: #14–#15) -->
+            <div class="page" id="page-aiw-health">
+                <!-- #14 Page-file / swap advisor -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4BE; Page File Advisor</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-pf" onclick="App.aiwPagefile()">&#x1F50D; Check</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            <strong>Advice only &mdash; nothing is changed.</strong> Loading a model needs memory from RAM plus the
+                            page file; too small a page file turns a slow load into an out-of-memory failure. If a change is
+                            suggested, the exact manual steps are shown.
+                        </div>
+                        <div id="aiw-pf"><div class="aiw-empty">Press <strong>Check</strong>.</div></div>
+                    </div>
+                </div>
+            </div>

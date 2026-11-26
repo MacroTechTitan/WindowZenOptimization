@@ -126,6 +126,40 @@
             }, ms || 1200);
         },
 
+        // Flag list renderer shared by #14, #15, #19.
+        _aiwFlags(flags) {
+            return (flags || []).map(f => `<div style="display:flex;gap:10px;align-items:baseline;margin:6px 0;">
+                ${this._aiwFlag(f.level)}<span style="font-size:12px;color:var(--text-secondary);">${esc(f.text)}</span></div>`).join('');
+        },
+
+        // ── #14 Page-file advisor (advice only) ───────────────
+        async aiwPagefile() {
+            const btn = document.getElementById('btn-aiw-pf');
+            const el = document.getElementById('aiw-pf');
+            this._aiwBusy(btn, true, 'Checking…');
+            try {
+                const d = await this._aiwGet('/api/pagefile/advice');
+                el.innerHTML = `<div class="aiw-kv" style="margin-bottom:10px;">
+                        <span>RAM</span><span>${esc(d.ram_fmt)}</span>
+                        <span>Managed by</span><span>${d.automatic ? 'Windows (automatic)' : 'manual settings'}</span>
+                        <span>RAM + page file</span><span>${esc(d.commit_limit_fmt)}</span>
+                    </div>` +
+                    this._aiwTable([
+                        { label: 'Page file', html: f => esc(f.name) },
+                        { label: 'Size now', num: true, html: f => esc(f.allocated_fmt) },
+                        { label: 'In use', num: true, html: f => esc(f.current_fmt) },
+                        { label: 'Peak', num: true, html: f => esc(f.peak_fmt) },
+                        { label: 'Drive free', num: true, html: f => esc(f.drive_free_fmt) },
+                    ], d.files) +
+                    `<div style="margin-top:10px;">${this._aiwFlags(d.flags)}</div>` +
+                    (d.suggestion ? this._aiwNote(`<strong>Suggested:</strong> ${esc(d.suggestion.text)}<ol style="margin:8px 0 0 18px;">${
+                        d.manual_steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`, 'warn') : '') +
+                    `<div class="aiw-sub">${esc(d.note)}</div>`;
+            } catch (e) {
+                this.showNotification('Page-file check failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
         // ── #13 Quiet mode (suspend, never kill) ──────────────
         _aiwQuietActive(list) {
             const el = document.getElementById('aiw-quiet-active');

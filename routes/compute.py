@@ -14,6 +14,8 @@ from cleaners.power import set_compute_plan, restore_plan
 from cleaners.processes import (ram_processes, trim_ram, is_elevated, RAM_TRIM_NOTE,
                                 quiet_candidates, quiet_suspend, quiet_resume,
                                 resume_all_on_exit)
+from scanners.gpu import gpu_status
+from scanners.pagefile import pagefile_advice
 from scanners.power import power_report
 
 bp = Blueprint("compute", __name__)
@@ -90,3 +92,22 @@ def api_quiet_resume():
     data = request.get_json(silent=True) or {}
     payload, code = quiet_resume(confirm=bool(data.get("confirm")))
     return jsonify(payload), code
+
+
+# ─── #14 Page-file / swap advisor (advice only) ────────────────
+@bp.route("/api/pagefile/advice")
+def api_pagefile_advice():
+    largest_vram = None
+    try:
+        vrams = [g.get("vram_total") or 0 for g in gpu_status().get("gpus", [])]
+        largest_vram = max(vrams) if vrams else None
+    except Exception:
+        pass
+    largest_model = None
+    try:
+        from routes.ai_manage import _datasets
+        sizes = [f["bytes"] for g in _datasets.get("groups", []) for f in g.get("files", [])]
+        largest_model = max(sizes) if sizes else None
+    except Exception:
+        pass
+    return jsonify(pagefile_advice(largest_vram=largest_vram, largest_model_bytes=largest_model))

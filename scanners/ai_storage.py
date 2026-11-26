@@ -2,9 +2,13 @@
 
 Detects and sizes local AI/ML tool caches so the user can see where tens
 or hundreds of GB have gone. This module contains NO deletion or pruning
-code and routes/ai_storage.py exposes no destructive endpoint. Cache
-management is explicitly out of scope for this sprint
-(see docs/BACKLOG_PHASE2.md — "Model cache policy engine").
+code and routes/ai_storage.py exposes no destructive endpoint.
+
+v1.3 (AI Workstation #5–#10) extends the SCANNING here into the detail the
+managers need — HF revisions, Ollama models, package caches, Docker usage,
+dataset sprawl, training-run outputs. Every action those managers offer
+lives in cleaners/ai_storage.py and goes through core.safety; this module
+still deletes nothing.
 """
 import os
 import json
@@ -336,3 +340,128 @@ def scan_ai_storage():
     log_activity(f"AI Storage Report complete — {len(present)} tool(s) detected, "
                  f"{format_bytes(total)} total, {stale} orphaned revision(s)", "SUCCESS")
     return dict(ai_storage_results)
+
+
+# ══════════════════════════════════════════════════════════════
+# v1.3 AI Workstation — detail scans for the managers (#5–#10)
+# ══════════════════════════════════════════════════════════════
+
+# ─── #5 HuggingFace hub: per-repo, per-revision ────────────────
+def hf_hub_dirs():
+    """Every HF hub cache directory in use: the env-configured one (HF_HUB_CACHE,
+    HUGGINGFACE_HUB_CACHE, or HF_HOME/hub) and the default ~/.cache/huggingface/hub."""
+    cands = []
+    for var in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        if os.environ.get(var):
+            cands.append(os.environ[var])
+    if os.environ.get("HF_HOME"):
+        cands.append(os.path.join(os.environ["HF_HOME"], "hub"))
+    cands.append(os.path.join(_home(), ".cache", "huggingface", "hub"))
+    out, seen = [], set()
+    for c in cands:
+        n = os.path.normcase(os.path.abspath(c))
+        if n not in seen and os.path.isdir(c):
+            seen.add(n)
+            out.append(os.path.abspath(c))
+    return out
+
+
+def _file_atime(st):
+    return max(getattr(st, "st_atime", 0) or 0, getattr(st, "st_mtime", 0) or 0)
+
+
+def _hf_revision_files(snapshot_dir):
+    """Yield (path, real_path, size, atime) for every file in a snapshot.
+    Symlinked files resolve to their blob; copied files are their own data."""
+    for dirpath, _, filenames in os.walk(snapshot_dir):
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            try:
+                real = os.path.realpath(p)
+                st = os.stat(real)
+            except (OSError, ValueError):
+                continue
+            yield p, real, st.st_size, _file_atime(st)
+
+
+def scan_hf_repos():
+    """Per-repo, per-revision detail for the HF cache manager. Read-only.
+
+    Revision size counts only bytes that removing THAT revision would free:
+    its own copied files plus blobs no other revision of the repo uses.
+    """
+    repos = []
+    for hub in hf_hub_dirs():
+        try:
+            names = sorted(d for d in os.listdir(hub)
+                           if d.startswith(("models--", "datasets--", "spaces--")))
+        except (OSError, PermissionError):
+            continue
+        for d in names:
+            rpath = os.path.join(hub, d)
+            kind, _, name = d.partition("--")
+            snaps = os.path.join(rpath, "snapshots")
+            refs = {}
+            refs_dir = os.path.join(rpath, "refs")
+            if os.path.isdir(refs_dir):
+                for dirpath, _, files in os.walk(refs_dir):
+                    for f in files:
+                        try:
+                            with open(os.path.join(dirpath, f), "r", encoding="utf-8") as fh:
+                                commit = fh.read().strip()
+                            refs.setdefault(commit, []).append(
+                                os.path.relpath(os.path.join(dirpath, f), refs_dir).replace(os.sep, "/"))
+                        except (OSError, UnicodeDecodeError):
+                            pass
+            revs, blob_users = [], {}
+            try:
+                rev_names = sorted(os.listdir(snaps)) if os.path.isdir(snaps) else []
+            except (OSError, PermissionError):
+                rev_names = []
+            for rev in rev_names:
+                files = list(_hf_revision_files(os.path.join(snaps, rev)))
+                own, blobs, last = 0, {}, 0
+                for p, real, size, at in files:
+                    last = max(last, at)
+                    if os.path.normcase(real) != os.path.normcase(os.path.abspath(p)):
+                        blobs[os.path.normcase(real)] = size
+                    else:
+                        own += size
+                for b in blobs:
+                    blob_users.setdefault(b, set()).add(rev)
+                revs.append({"revision": rev, "own": own, "blobs": blobs,
+                             "files": len(files), "last_access": last,
+                             "refs": refs.get(rev, [])})
+            for r in revs:
+                uniq = {b: sz for b, sz in r["blobs"].items() if blob_users.get(b) == {r["revision"]}}
+                r["unique_blobs"] = sorted(uniq)
+                r["bytes"] = r["own"] + sum(uniq.values())
+                r["shared_bytes"] = sum(sz for b, sz in r["blobs"].items() if len(blob_users.get(b, ())) > 1)
+                r["linked"] = bool(r["blobs"])
+                del r["blobs"]
+            size_on_disk, _ = _dir_size(rpath)
+            repo_total = size_on_disk
+            newest = max((r["last_access"] for r in revs), default=0)
+            for r in revs:
+                r["older_revision"] = len(revs) > 1 and not r["refs"]
+                r["bytes_fmt"] = format_bytes(r["bytes"])
+                r["last_access_str"] = (datetime.fromtimestamp(r["last_access"]).strftime("%Y-%m-%d")
+                                        if r["last_access"] else "—")
+            repos.append({
+                "hub": hub, "dir": d, "kind": {"models": "model", "datasets": "dataset",
+                                               "spaces": "space"}.get(kind, kind),
+                "name": name.replace("--", "/"), "path": rpath,
+                "bytes": repo_total, "bytes_fmt": format_bytes(repo_total),
+                "revisions": revs, "duplicate_revisions": len(revs) > 1,
+                "last_access_str": (datetime.fromtimestamp(newest).strftime("%Y-%m-%d")
+                                    if newest else "—"),
+            })
+    repos.sort(key=lambda r: r["bytes"], reverse=True)
+    reclaim_older = sum(r["bytes"] for repo in repos for r in repo["revisions"] if r["older_revision"])
+    return {"hubs": hf_hub_dirs(), "repos": repos,
+            "total_bytes": sum(r["bytes"] for r in repos),
+            "total_fmt": format_bytes(sum(r["bytes"] for r in repos)),
+            "older_revision_bytes": reclaim_older,
+            "older_revision_fmt": format_bytes(reclaim_older),
+            "note": ("Last-accessed dates come from file times; Windows may not update "
+                     "access times, so treat them as approximate.")}

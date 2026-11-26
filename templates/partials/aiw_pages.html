@@ -81,3 +81,26 @@
                     </div>
                 </div>
             </div>
+
+            <!-- AI CACHES (Group B: #5–#8) -->
+            <div class="page" id="page-aiw-caches">
+                <!-- #5 HuggingFace cache manager -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F917; HuggingFace Cache</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-hf-scan" onclick="App.aiwHfScan()">&#x1F50D; Scan</button>
+                            <button class="btn btn-danger" id="btn-aiw-hf-remove" onclick="App.aiwHfRemove()" disabled>&#x1F5D1; Remove selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            Models and datasets cached by HuggingFace, per revision. Removed items go to the
+                            <strong>Recycle Bin</strong> after a <strong>System Restore point</strong>; they can also be
+                            re-downloaded. Older revisions kept next to a newer one are flagged. Nothing is pre-selected.
+                        </div>
+                        <div id="aiw-hf-list"><div class="aiw-empty">Press <strong>Scan</strong>.</div></div>
+                        <div id="aiw-hf-result" class="aiw-result"></div>
+                    </div>
+                </div>
+            </div>

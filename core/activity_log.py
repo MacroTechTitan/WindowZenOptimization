@@ -72,6 +72,7 @@ OPERATION_LABELS = {
     # v1.3 AI Workstation
     "process_terminate": "Process termination",
     "compute_cache": "Compute cache clear",
+    "hf_cache": "HuggingFace cache removal",
 }
 
 # Where an item went, by the action the deleter reported.

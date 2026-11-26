@@ -1,0 +1,42 @@
+"""AI cache & storage managers (AI Workstation, Group B: #5–#10).
+
+Report first: every manager has a scan endpoint, and its action endpoint only
+accepts items from that manager's most recent scan (kept in ``_last`` below).
+The read-only AI Storage Report in routes/ai_storage.py is unchanged.
+"""
+import threading
+
+from flask import Blueprint, jsonify, request
+
+from cleaners.ai_storage import recycle_selected, hf_catalog, collapse_hf_ids
+from scanners.ai_storage import scan_hf_repos
+
+bp = Blueprint("ai_manage", __name__)
+
+_lock = threading.Lock()
+_last = {"hf": {}}
+
+
+# ─── #5 HuggingFace cache manager ──────────────────────────────
+@bp.route("/api/hf-cache/scan")
+def api_hf_cache_scan():
+    report = scan_hf_repos()
+    with _lock:
+        _last["hf"] = hf_catalog(report)
+    return jsonify(report)
+
+
+@bp.route("/api/hf-cache/remove", methods=["POST"])
+def api_hf_cache_remove():
+    data = request.get_json(silent=True) or {}
+    with _lock:
+        catalog = dict(_last["hf"])
+    payload, code = recycle_selected(
+        collapse_hf_ids(data.get("ids") or []), catalog, "hf_cache", "HuggingFace cache removal",
+        confirm=bool(data.get("confirm")),
+        proceed_without_restore_point=bool(data.get("proceed_without_restore_point")),
+        allow_permanent=bool(data.get("allow_permanent")))
+    if code == 200:
+        with _lock:
+            _last["hf"] = hf_catalog(scan_hf_repos())
+    return jsonify(payload), code

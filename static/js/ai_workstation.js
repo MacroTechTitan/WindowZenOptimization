@@ -144,6 +144,90 @@
                 : this._aiwEmpty('No process is using GPU memory right now.'));
         },
 
+        // Shared Recycle-Bin removal flow for #5 / #10. Handles both server
+        // gates: no restore point (409 restore_point_failed) and a batch too
+        // big for the Recycle Bin (409 needs_permanent) — each needs its own OK.
+        async _aiwRemoveFlow(url, body, resultEl) {
+            let r = await this._aiwPostGuarded(url, body);
+            if (r.status === 409 && r.data.status === 'needs_permanent') {
+                if (!confirm(`${r.data.message}\n\nDelete PERMANENTLY instead? This cannot be undone ` +
+                             `(the items would have to be downloaded or regenerated again).`)) {
+                    resultEl.innerHTML = this._aiwNote('Cancelled — nothing was removed.', 'warn');
+                    return null;
+                }
+                r = await this._aiwPostGuarded(url, { ...body, allow_permanent: true });
+            }
+            const d = r.data;
+            if (d.status !== 'ok') {
+                resultEl.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), d.status === 'cancelled' ? 'warn' : 'bad');
+                return null;
+            }
+            const where = d.permanent ? 'permanently deleted' : 'moved to the Recycle Bin';
+            const rp = d.restore_point && d.restore_point.created ? 'Restore point created first. ' : '';
+            resultEl.innerHTML = this._aiwNote(`✓ ${d.recycled.length} item(s) ${where} — ${esc(d.bytes_fmt)}. ${rp}` +
+                (d.blocked.length ? `<br>${d.blocked.length} item(s) were protected and left alone.` : ''), 'ok') +
+                `<div id="${resultEl.id}-log"></div>`;
+            this.showNotification(`${d.bytes_fmt} ${where}`, 'success');
+            if (this.renderActivitySummary) this.renderActivitySummary(`${resultEl.id}-log`);
+            return d;
+        },
+
+        // ── #5 HuggingFace cache manager ──────────────────────
+        async aiwHfScan() {
+            const btn = document.getElementById('btn-aiw-hf-scan');
+            const el = document.getElementById('aiw-hf-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            try {
+                const d = await this._aiwGet('/api/hf-cache/scan');
+                this._aiw.hf = d;
+                if (!d.repos.length) {
+                    el.innerHTML = this._aiwEmpty(d.hubs.length ? 'The HuggingFace cache is empty.' : 'No HuggingFace cache found on this machine.');
+                    return;
+                }
+                const rows = [];
+                d.repos.forEach(repo => {
+                    rows.push({ repo, top: true });
+                    if (repo.revisions.length > 1) repo.revisions.forEach(rev => rows.push({ repo, rev }));
+                });
+                el.innerHTML = this._aiwNote(`${d.repos.length} cached repo(s), ${esc(d.total_fmt)} in total` +
+                        (d.older_revision_bytes ? ` · <strong>${esc(d.older_revision_fmt)}</strong> in older revisions` : '') +
+                        `<br><span class="aiw-sub">${esc(d.note)}</span>`) +
+                    this._aiwTable([
+                        { label: '', html: r => `<input type="checkbox" class="aiw-hf-pick" value="${esc(r.repo.path + '|' + (r.top ? '*' : r.rev.revision))}" onchange="App._aiwHfSel()">` },
+                        { label: 'Repo / revision', html: r => r.top
+                            ? `<strong>${esc(r.repo.name)}</strong> <span class="aiw-sub">${esc(r.repo.kind)} · ${r.repo.revisions.length} revision(s)${r.repo.duplicate_revisions ? ' · duplicate revisions' : ''}</span>`
+                            : `<span style="padding-left:18px;" class="mono">↳ ${esc(r.rev.revision.slice(0, 12))}</span> ${r.rev.refs.length ? this._aiwFlag('good', r.rev.refs.join(', ')) : ''} ${r.rev.older_revision ? this._aiwFlag('warn', 'older revision') : ''}` },
+                        { label: 'Size', num: true, html: r => esc(r.top ? r.repo.bytes_fmt : r.rev.bytes_fmt) },
+                        { label: 'Last used', num: true, html: r => esc(r.top ? r.repo.last_access_str : r.rev.last_access_str) },
+                    ], rows, r => r.top ? '' : 'aiw-muted');
+                this._aiwHfSel();
+            } catch (e) {
+                this.showNotification('HuggingFace scan failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwHfSel() {
+            const btn = document.getElementById('btn-aiw-hf-remove');
+            if (btn) btn.disabled = this._aiwChecked('aiw-hf-pick').length === 0;
+        },
+
+        async aiwHfRemove() {
+            const ids = this._aiwChecked('aiw-hf-pick');
+            if (!ids.length) return;
+            const labels = ids.map(id => {
+                const [path, rev] = id.split('|');
+                const repo = this._aiw.hf.repos.find(r => r.path === path);
+                return rev === '*' ? `  • ${repo.name} — all revisions (${repo.bytes_fmt})`
+                    : `  • ${repo.name} @ ${rev.slice(0, 12)} (${repo.revisions.find(x => x.revision === rev).bytes_fmt})`;
+            });
+            if (!confirm(`Remove ${ids.length} item(s) from the HuggingFace cache?\n\n${labels.join('\n')}\n\n` +
+                         `A System Restore point is created first, then they go to the Recycle Bin.`)) return;
+            const out = document.getElementById('aiw-hf-result');
+            out.innerHTML = this._aiwEmpty('Creating a restore point and removing…');
+            const d = await this._aiwRemoveFlow('/api/hf-cache/remove', { ids, confirm: true }, out);
+            if (d) this.aiwHfScan();
+        },
+
         // ── #3 GPU contention (advisory) ──────────────────────
         async aiwContention() {
             const btn = document.getElementById('btn-aiw-contention');

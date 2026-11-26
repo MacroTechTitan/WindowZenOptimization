@@ -121,6 +121,56 @@
             }, ms || 1200);
         },
 
+        // ── #11 Free inactive memory (EmptyWorkingSet) ────────
+        async aiwRamList() {
+            const btn = document.getElementById('btn-aiw-ram-list');
+            const el = document.getElementById('aiw-ram-list');
+            this._aiwBusy(btn, true, 'Listing…');
+            try {
+                const d = await this._aiwGet('/api/ram/processes');
+                this._aiw.ram = d;
+                document.getElementById('aiw-ram-elev').textContent = d.elevated
+                    ? '(running as Administrator)' : '(needs the app to run as Administrator — skipped otherwise)';
+                el.innerHTML = this._aiwTable([
+                    { label: '', html: r => r.protected
+                        ? `<span title="${esc(r.protected_reason)}">🔒</span>`
+                        : `<input type="checkbox" class="aiw-ram-pick" value="${esc(r.token)}" onchange="App._aiwRamSel()">` },
+                    { label: 'Process', html: r => `${esc(r.name)} <span class="aiw-sub">PID ${r.pid}${r.protected ? ' · ' + esc(r.protected_reason) : ''}</span>` },
+                    { label: 'In RAM', num: true, html: r => esc(r.rss_fmt) },
+                    { label: 'Uptime', num: true, html: r => esc(r.uptime) },
+                ], d.processes, r => r.protected ? 'aiw-muted' : '');
+                this._aiwRamSel();
+            } catch (e) {
+                this.showNotification('Could not list processes', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwRamSel() {
+            const btn = document.getElementById('btn-aiw-ram-trim');
+            const sb = document.getElementById('aiw-ram-standby');
+            if (btn) btn.disabled = !(this._aiwChecked('aiw-ram-pick').length || (sb && sb.checked));
+        },
+
+        async aiwRamTrim() {
+            const tokens = this._aiwChecked('aiw-ram-pick');
+            const standby = document.getElementById('aiw-ram-standby')?.checked;
+            const rows = (this._aiw.ram?.processes || []).filter(r => tokens.includes(r.token));
+            if (!rows.length && !standby) return;
+            if (!confirm(`Free inactive memory?\n\n${rows.map(r => `  • ${r.name} (PID ${r.pid}) — ${r.rss_fmt}`).join('\n')}` +
+                         (standby ? '\n  • flush the system standby list' : '') +
+                         `\n\nThis is temporary: Windows refills memory as programs need it. Nothing is closed.`)) return;
+            const out = document.getElementById('aiw-ram-result');
+            const { data: d } = await this._aiwPost('/api/ram/trim', { tokens, confirm: true, standby });
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+            const lines = [`✓ ${esc(d.bytes_fmt)} moved out of working sets (temporary).`];
+            d.trimmed.forEach(t => lines.push(`${esc(t.name)}: ${esc(t.before_fmt)} → ${esc(t.after_fmt)}`));
+            d.refused.forEach(r => lines.push(`✗ ${esc(r.name || r.token)} — ${esc(r.reason)}`));
+            d.errors.forEach(r => lines.push(`✗ ${esc(r.name || r.token)} — ${esc(r.message)}`));
+            if (d.standby) lines.push(`Standby list: ${esc(d.standby.message)}`);
+            out.innerHTML = this._aiwNote(lines.join('<br>'), d.errors.length ? 'warn' : 'ok');
+            setTimeout(() => this.aiwRamList(), 800);
+        },
+
         // ── #10 Training runs & checkpoints (Recycle Bin) ─────
         async aiwRunsScan() {
             const roots = this._aiwChecked('aiw-ds-root');

@@ -107,6 +107,9 @@ app.register_blueprint(gpu_bp)
 from routes.ai_manage import bp as ai_manage_bp
 app.register_blueprint(ai_manage_bp)
 
+from routes.compute import bp as compute_bp
+app.register_blueprint(compute_bp)
+
 
 if __name__ == "__main__":
     scheduler.start()

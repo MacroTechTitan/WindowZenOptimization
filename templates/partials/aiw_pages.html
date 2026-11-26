@@ -219,3 +219,33 @@
                     </div>
                 </div>
             </div>
+
+
+            <!-- COMPUTE SESSION (Group C: #11–#13) -->
+            <div class="page" id="page-aiw-session">
+                <!-- #11 RAM / working-set reclaimer -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9E0; Free Inactive Memory</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-ram-list" onclick="App.aiwRamList()">&#x1F50D; List processes</button>
+                            <button class="btn btn-danger" id="btn-aiw-ram-trim" onclick="App.aiwRamTrim()" disabled>&#x1F9F9; Trim selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note warn">
+                            <strong>Frees inactive memory now; Windows refills it as needed &mdash; this is temporary.</strong>
+                            Trimming moves a program&rsquo;s idle pages out of RAM; it pages them back in when it next uses them.
+                            Useful right before loading a large model. Nothing is closed.
+                        </div>
+                        <div class="aiw-actions">
+                            <label style="font-family:'JetBrains Mono',monospace;font-size:11px;cursor:pointer;">
+                                <input type="checkbox" id="aiw-ram-standby"> Also flush the system standby list
+                                <span id="aiw-ram-elev" class="aiw-sub" style="display:inline;"></span>
+                            </label>
+                        </div>
+                        <div id="aiw-ram-list"><div class="aiw-empty">Press <strong>List processes</strong>.</div></div>
+                        <div id="aiw-ram-result" class="aiw-result"></div>
+                    </div>
+                </div>
+            </div>

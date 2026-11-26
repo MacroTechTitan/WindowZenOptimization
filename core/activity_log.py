@@ -77,6 +77,7 @@ OPERATION_LABELS = {
     "package_cache": "Package cache clear",
     "docker_prune": "Docker prune",
     "run_outputs": "Training run-output removal",
+    "ram_trim": "Inactive memory trimmed",
 }
 
 # Where an item went, by the action the deleter reported.

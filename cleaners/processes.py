@@ -204,3 +204,155 @@ def vram_holders(gpu_report):
     key = (lambda x: x["vram_bytes"] or 0) if mode == "vram" else (lambda x: x["rss"] or 0)
     rows.sort(key=key, reverse=True)
     return mode, rows
+
+
+# ─── #11 RAM / working-set reclaimer ───────────────────────────
+# Honest description, shown in the UI and the log.
+RAM_TRIM_NOTE = ("Frees inactive memory now; Windows refills it as needed — this is temporary. "
+                 "Trimmed programs page their memory back in when they next use it.")
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_SET_QUOTA = 0x0100
+
+
+def _empty_working_set(pid):
+    """(ok, message) — EmptyWorkingSet on one process. Windows only."""
+    if not IS_WINDOWS:
+        return False, "Windows only"
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, False, int(pid))
+    if not h:
+        return False, "access denied (needs Administrator for this process)"
+    try:
+        fn = getattr(k32, "K32EmptyWorkingSet", None) or ctypes.windll.psapi.EmptyWorkingSet
+        ok = bool(fn(h))
+        return ok, "" if ok else f"EmptyWorkingSet failed (error {k32.GetLastError()})"
+    finally:
+        k32.CloseHandle(h)
+
+
+def is_elevated():
+    if not IS_WINDOWS:
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def _purge_standby_list():
+    """Flush the system standby list (NtSetSystemInformation, class 80,
+    MemoryPurgeStandbyList=4). Needs Administrator + the profile privilege."""
+    import ctypes
+    from ctypes import wintypes
+    # Enable SeProfileSingleProcessPrivilege on our token.
+    advapi, k32 = ctypes.windll.advapi32, ctypes.windll.kernel32
+
+    class LUID(ctypes.Structure):
+        _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+    class TOKEN_PRIVILEGES(ctypes.Structure):
+        _fields_ = [("PrivilegeCount", wintypes.DWORD), ("Luid", LUID), ("Attributes", wintypes.DWORD)]
+
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(k32.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(token)):
+        return False, "could not open the process token"
+    try:
+        luid = LUID()
+        if not advapi.LookupPrivilegeValueW(None, "SeProfileSingleProcessPrivilege", ctypes.byref(luid)):
+            return False, "privilege lookup failed"
+        tp = TOKEN_PRIVILEGES(1, luid, 0x00000002)
+        advapi.AdjustTokenPrivileges(token, False, ctypes.byref(tp), 0, None, None)
+        if k32.GetLastError() != 0:
+            return False, "the profile privilege could not be enabled (not elevated?)"
+    finally:
+        k32.CloseHandle(token)
+    command = ctypes.c_int(4)          # MemoryPurgeStandbyList
+    status = ctypes.windll.ntdll.NtSetSystemInformation(80, ctypes.byref(command), ctypes.sizeof(command))
+    return status == 0, "" if status == 0 else f"NtSetSystemInformation returned 0x{status & 0xFFFFFFFF:08X}"
+
+
+def ram_processes(limit=40):
+    """Largest working sets in the user's own session, with protection noted."""
+    own, me = own_pids(), current_user()
+    rows = []
+    for p in psutil.process_iter(["name"]):
+        info = describe(p)
+        if not info["token"] or not info["rss"]:
+            continue
+        reason = protection_reason(p, own, me)
+        if reason and ("another user" in reason or "session 0" in reason or "kernel" in reason):
+            continue            # not the user's: don't even list it
+        rows.append({**info, "rss_fmt": format_bytes(info["rss"]), "uptime": fmt_uptime(info["uptime_s"]),
+                     "protected": bool(reason), "protected_reason": reason})
+    rows.sort(key=lambda r: r["rss"], reverse=True)
+    return rows[:limit]
+
+
+def trim_ram(tokens, allowed_tokens, confirm=False, standby=False,
+             trimmer=_empty_working_set, elevated=is_elevated, purger=_purge_standby_list):
+    """Trim the working sets of user-selected processes; optionally flush the
+    standby list when elevated. Nothing is undone because nothing needs to be:
+    the OS pages memory back in on demand. The action is still recorded."""
+    if not confirm:
+        return {"status": "error", "requires": "confirm",
+                "message": "Explicit confirmation required: send confirm=true."}, 400
+    tokens = [t for t in (tokens or []) if t]
+    if not tokens and not standby:
+        return {"status": "error", "message": "Nothing selected."}, 400
+    own, me = own_pids(), current_user()
+    trimmed, refused, errors, freed = [], [], [], 0
+    for token in tokens:
+        if token not in allowed_tokens:
+            refused.append({"token": token, "reason": "not in the current list — refresh and select again"})
+            continue
+        proc, why = resolve_token(token)
+        if proc is None:
+            refused.append({"token": token, "reason": why})
+            continue
+        reason = protection_reason(proc, own, me)
+        if reason:
+            refused.append({"token": token, "name": proc.name(), "reason": reason})
+            continue
+        try:
+            before = proc.memory_info().rss
+        except (psutil.Error, OSError) as e:
+            errors.append({"token": token, "message": str(e)})
+            continue
+        ok, msg = trimmer(proc.pid)
+        if not ok:
+            errors.append({"token": token, "name": proc.name(), "message": msg})
+            continue
+        try:
+            after = proc.memory_info().rss
+        except (psutil.Error, OSError):
+            after = before
+        freed += max(0, before - after)
+        trimmed.append({"name": proc.name(), "pid": proc.pid, "before": before, "after": after,
+                        "before_fmt": format_bytes(before), "after_fmt": format_bytes(after)})
+    standby_result = None
+    if standby:
+        if not elevated():
+            standby_result = {"ok": False, "message": "Flushing the standby list needs the app to run "
+                                                      "as Administrator — skipped."}
+        else:
+            ok, msg = purger()
+            standby_result = {"ok": ok, "message": msg or "Standby list flushed."}
+    op = activity_log.start("ram_trim")
+    activity_log.add_section(
+        op, "Working sets trimmed", count=len(trimmed), bytes_freed=freed,
+        items=[{"path": f"{t['name']} (PID {t['pid']})", "bytes": t["before"] - t["after"],
+                "action": "trimmed", "destination": "Working set trimmed"} for t in trimmed],
+        skipped=[{"path": r.get("name") or r["token"], "reason": r["reason"]} for r in refused],
+        errors=[{"path": e.get("name") or e["token"], "error": e["message"]} for e in errors],
+        note=RAM_TRIM_NOTE + (f" Standby list: {standby_result['message']}" if standby_result else ""))
+    activity_log.finish(op, message=f"Trimmed {len(trimmed)} process(es) — {format_bytes(freed)} "
+                                    f"moved out of working sets (temporary).")
+    log_activity(f"RAM reclaimer: trimmed {len(trimmed)} process(es), {format_bytes(freed)} "
+                 f"(temporary — Windows refills on demand)"
+                 + (f"; standby flush: {standby_result['message']}" if standby_result else ""), "INFO")
+    return {"status": "ok", "trimmed": trimmed, "bytes": freed, "bytes_fmt": format_bytes(freed),
+            "refused": refused, "errors": errors, "standby": standby_result,
+            "note": RAM_TRIM_NOTE, "log_id": (op or {}).get("id", "")}, 200

@@ -98,8 +98,8 @@ def readiness_report(gpu=None, pagefile=None, thermal=None, drives=None, ram_byt
     best = max(discrete, key=lambda g: g.get("vram_total") or 0) if discrete else None
     if not best:
         items.append({"key": "gpu", "label": "GPU", "value": "No dedicated GPU", "level": INFO,
-                      "text": "No dedicated GPU detected — CPU/RAM workloads still apply; GPU-accelerated "
-                              "frameworks will fall back to the CPU.", "page": "aiw-gpu"})
+                      "text": "No dedicated GPU detected — CPU/RAM workloads still apply; frameworks that "
+                              "use a GPU will run on the CPU instead.", "page": "aiw-gpu"})
     else:
         v = best.get("vram_total") or 0
         level = GOOD if v >= 12 * GIB else (WATCH if v >= 6 * GIB else LOW)

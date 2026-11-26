@@ -387,6 +387,15 @@ def api_undo():
             elif action_type == "delete":
                 msg = f"Cannot undo deletion (file permanently removed): {details.get('path', '')}"
                 log_activity(f"Undo requested for deletion — file cannot be restored: {details.get('path')}", "WARN")
+            elif action_type == "permanent":
+                msg = ("Cannot undo: those items were permanently deleted"
+                       + (" (a regenerable cache — it rebuilds itself on next use)."
+                          if details.get("regenerates") else "."))
+                log_activity(f"Undo requested for a permanent delete — not reversible: "
+                             f"{entry.get('description', '')}", "WARN")
+            elif action_type == "recycle":
+                msg = (f"Not restored automatically — the items are in the Recycle Bin. "
+                       f"Open it and choose Restore: {entry.get('description', '')}")
             elif action_type == "process_kill":
                 names = ", ".join(sorted({p.get("name", "") for p in details.get("processes", [])}))
                 msg = (f"Cannot undo: terminated processes can't be brought back by the app. "

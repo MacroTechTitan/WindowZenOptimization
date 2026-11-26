@@ -41,6 +41,26 @@
                     </div>
                 </div>
 
+                <!-- #4 Stale compute-cache cleaner -->
+                <div class="panel" style="margin-top:16px;">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9CA; Compute Caches</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" id="btn-aiw-cc-scan" onclick="App.aiwComputeCacheScan()">&#x1F50D; Scan</button>
+                            <button class="btn btn-danger" id="btn-aiw-cc-clean" onclick="App.aiwComputeCacheClean()" disabled>&#x1F5D1; Clear selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">
+                            GPU kernels that drivers and frameworks compile once and cache. They <strong>regenerate on their own</strong>,
+                            so clearing one is permanent (no Recycle Bin) and only costs a slower first run.
+                            Only the listed cache folders can be cleared &mdash; model weights are never touched here.
+                        </div>
+                        <div id="aiw-cc-list"><div class="aiw-empty">Press <strong>Scan</strong>.</div></div>
+                        <div id="aiw-cc-result" class="aiw-result"></div>
+                    </div>
+                </div>
+
                 <!-- #2 VRAM reclaimer -->
                 <div class="panel" style="margin-top:16px;">
                     <div class="panel-header">

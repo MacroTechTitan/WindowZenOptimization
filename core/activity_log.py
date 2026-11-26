@@ -71,6 +71,7 @@ OPERATION_LABELS = {
     "hibernation": "Hibernation disabled",
     # v1.3 AI Workstation
     "process_terminate": "Process termination",
+    "compute_cache": "Compute cache clear",
 }
 
 # Where an item went, by the action the deleter reported.

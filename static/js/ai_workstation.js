@@ -165,6 +165,49 @@
             } finally { this._aiwBusy(btn, false); }
         },
 
+        // ── #4 Compute caches (allowlisted, permanent) ────────
+        async aiwComputeCacheScan() {
+            const btn = document.getElementById('btn-aiw-cc-scan');
+            const el = document.getElementById('aiw-cc-list');
+            this._aiwBusy(btn, true, 'Scanning…');
+            try {
+                const d = await this._aiwGet('/api/compute-cache/scan');
+                this._aiw.cc = d;
+                el.innerHTML = this._aiwTable([
+                    { label: '', html: r => r.cleanable ? `<input type="checkbox" class="aiw-cc-pick" value="${esc(r.key)}" onchange="App._aiwCcSel()">` : '' },
+                    { label: 'Cache', html: r => `${esc(r.label)}<span class="aiw-sub">${esc(r.what)}</span>${
+                        r.locations.map(l => `<span class="aiw-sub">${esc(l.path)}</span>`).join('')}` },
+                    { label: 'Size', num: true, html: r => r.present ? esc(r.bytes_fmt) : 'not present' },
+                ], d.targets) + `<div class="aiw-section" style="margin-top:12px;"><div class="aiw-section-title">Not cleared here</div>${
+                    d.reference.map(r => `<div class="aiw-sub" style="margin-bottom:4px;"><strong>${esc(r.label)}:</strong> ${esc(r.note)}</div>`).join('')}</div>`;
+                this._aiwCcSel();
+            } catch (e) {
+                this.showNotification('Compute-cache scan failed', 'error');
+            } finally { this._aiwBusy(btn, false); }
+        },
+
+        _aiwCcSel() {
+            const btn = document.getElementById('btn-aiw-cc-clean');
+            if (btn) btn.disabled = this._aiwChecked('aiw-cc-pick').length === 0;
+        },
+
+        async aiwComputeCacheClean() {
+            const keys = this._aiwChecked('aiw-cc-pick');
+            const rows = (this._aiw.cc?.targets || []).filter(t => keys.includes(t.key));
+            if (!rows.length) return;
+            if (!confirm(`Permanently clear ${rows.length} compute cache(s)?\n\n${
+                rows.map(r => `  • ${r.label} — ${r.bytes_fmt}`).join('\n')}\n\nThey rebuild automatically; the next run that needs them starts slower. Close GPU apps first so no file is in use.`)) return;
+            const out = document.getElementById('aiw-cc-result');
+            const { data: d } = await this._aiwPost('/api/compute-cache/clean', { keys, confirm: true });
+            if (d.status !== 'ok') { out.innerHTML = this._aiwNote(esc(d.message || 'Refused.'), 'bad'); return; }
+            const errs = d.results.reduce((n, r) => n + r.errors.length, 0);
+            out.innerHTML = this._aiwNote(`✓ ${esc(d.bytes_fmt)} freed. ` +
+                d.results.map(r => `${esc(r.label)}: ${esc(r.bytes_fmt)}`).join(' · ') +
+                (errs ? `<br>${errs} item(s) were in use and left in place.` : ''), errs ? 'warn' : 'ok');
+            this.showNotification(`Compute caches cleared — ${d.bytes_fmt}`, 'success');
+            this.aiwComputeCacheScan();
+        },
+
         // ── #2 VRAM reclaimer (confirm-per-process) ───────────
         async aiwVramList() {
             const btn = document.getElementById('btn-aiw-vram-list');

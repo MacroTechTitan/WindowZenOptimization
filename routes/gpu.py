@@ -8,7 +8,9 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
+from cleaners.compute_cache import clean as clean_compute_cache
 from cleaners.processes import terminate, vram_holders
+from scanners.compute_cache import scan as scan_compute_cache
 from scanners.gpu import gpu_status, contention
 
 bp = Blueprint("gpu", __name__)
@@ -36,6 +38,19 @@ def api_gpu_status():
 @bp.route("/api/gpu/contention")
 def api_gpu_contention():
     return jsonify(contention(gpu_status(include_processes=True)))
+
+
+# ─── #4 Stale compute-cache cleaner ────────────────────────────
+@bp.route("/api/compute-cache/scan")
+def api_compute_cache_scan():
+    return jsonify(scan_compute_cache())
+
+
+@bp.route("/api/compute-cache/clean", methods=["POST"])
+def api_compute_cache_clean():
+    data = request.get_json(silent=True) or {}
+    payload, code = clean_compute_cache(data.get("keys"), confirm=bool(data.get("confirm")))
+    return jsonify(payload), code
 
 
 # ─── #2 VRAM reclaimer ─────────────────────────────────────────

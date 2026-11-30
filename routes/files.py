@@ -25,6 +25,27 @@ from scanners.files import run_file_organizer_scan
 
 bp = Blueprint("files", __name__)
 
+FILE_ORGANIZER_CATEGORIES = ("zero_length", "duplicates", "installers")
+
+
+def _only_reported(files, items):
+    """Split requested paths into (reported, unknown) against a scan's rows.
+
+    Every removal/move here may act ONLY on a file the latest scan reported
+    (and the user then picked); a hand-crafted path is refused, the same
+    rule the v1.2/v1.3 finders enforce.
+    """
+    reported = {os.path.normcase(i.get("path", "")) for i in items or [] if i.get("path")}
+    chosen, unknown = [], []
+    for p in files or []:
+        if isinstance(p, str) and p and os.path.normcase(p) in reported:
+            chosen.append(p)
+        else:
+            unknown.append({"path": str(p), "reason": "not in the current scan report — re-scan and select again"})
+    if unknown:
+        log_activity(f"{len(unknown)} requested path(s) not in the current report were ignored", "WARN")
+    return chosen, unknown
+
 
 @bp.route("/api/file-organizer/scan", methods=["POST"])
 def api_file_organizer_scan():
@@ -49,8 +70,11 @@ def api_file_organizer_delete():
 
     if not category or not files:
         return jsonify({"status": "error", "message": "Category and files are required"}), 400
+    if category not in FILE_ORGANIZER_CATEGORIES:
+        return jsonify({"status": "error", "message": "Unknown category"}), 400
 
-    blocked, allowed = [], []
+    files, blocked = _only_reported(files, file_organizer_results.get(category))
+    allowed = []
     for fp in files:
         ok, reason = check_deletable(fp)
         (allowed.append(fp) if ok else blocked.append({"path": fp, "reason": reason}))
@@ -130,7 +154,8 @@ def api_large_files_delete():
     files = data.get("files", [])
     dry_run = data.get("dry_run", False)
 
-    blocked, allowed = [], []
+    files, blocked = _only_reported(files, large_files_results.get("files"))
+    allowed = []
     for fp in files:
         ok, reason = check_deletable(fp)
         (allowed.append(fp) if ok else blocked.append({"path": fp, "reason": reason}))
@@ -193,12 +218,11 @@ def api_large_files_delete():
 
 @bp.route("/api/large-files/archive", methods=["POST"])
 def api_large_files_archive():
-    data = request.get_json()
-    files = data.get("files", [])
+    data = request.get_json(silent=True) or {}
     dry_run = data.get("dry_run", False)
+    files, blocked = _only_reported(data.get("files", []), large_files_results.get("files"))
     archive_dir = os.path.join(os.path.expanduser("~"), "Archive")
     moved = 0
-    blocked = []
     archived = set()
     for fp in files:
         # A move is not a delete, but it still relocates the file — refuse the

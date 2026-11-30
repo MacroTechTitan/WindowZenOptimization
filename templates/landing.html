@@ -55,7 +55,7 @@
           "operatingSystem": ["Windows 10", "Windows 11"],
           "applicationCategory": "UtilitiesApplication",
           "applicationSubCategory": "System Optimization",
-          "softwareVersion": "1.1.0",
+          "softwareVersion": "{{ app_version }}",
           "releaseNotes": "Adds System Health Score, App & Bloat Manager, Startup Impact Scoring, Recommendations Engine, Profiles & Presets, and Scheduled Maintenance.",
           "featureList": [
             "Real-time CPU, memory, and disk monitoring dashboard",
@@ -1460,7 +1460,7 @@
 
     <!-- ── Promo announcement bar ── -->
     <div class="promo-bar" id="promo-bar">
-        ⚡ <strong>v1.1.0 Now Available</strong> — Large Files Finder, Fix Internet, Focus Mode &amp; more.
+        ⚡ <strong>v{{ app_version }} Now Available</strong> — AI Workstation tools, Large File Finder, Deep Clean &amp; more.
         &nbsp;<a href="#" onclick="openDownloadModal(event)">Get the free download →</a>
         <button class="promo-bar-close" onclick="dismissPromoBar()" aria-label="Dismiss">&times;</button>
     </div>
@@ -2447,7 +2447,7 @@
     </section>
 
     <footer>
-        <p>MTT Windows Infinite Optimizer v1.1.0 &mdash; Built by <a href="https://macrotechtitan.com" style="color: var(--accent-cyan); text-decoration: none;">Macro Tech Titan</a></p>
+        <p>MTT Windows Infinite Optimizer v{{ app_version }} &mdash; Built by <a href="https://macrotechtitan.com" style="color: var(--accent-cyan); text-decoration: none;">Macro Tech Titan</a></p>
         <p style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">This software is provided "as is" without warranty of any kind. Use at your own risk. By downloading or using this software, you agree to the <a href="/eula" style="color: var(--accent-cyan); text-decoration: none;">EULA</a> and <a href="https://legal.macrotechtitan.com" style="color: var(--accent-cyan); text-decoration: none;">Legal Policy</a>.</p>
     </footer>
 
@@ -2570,7 +2570,7 @@
             <div id="modal-form-state">
                 <div class="modal-icon">⬇️</div>
                 <div class="modal-title">Get Your Download Link</div>
-                <p class="modal-sub">Enter your email and we'll send you a free download link for <strong>MTT Windows Infinite Optimizer v1.1.0</strong>. No spam — just your link.</p>
+                <p class="modal-sub">Enter your email and we'll send you a free download link for <strong>MTT Windows Infinite Optimizer v{{ app_version }}</strong>. No spam — just your link.</p>
                 <div class="modal-input-row">
                     <input type="email"
                            class="modal-input"

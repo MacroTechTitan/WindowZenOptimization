@@ -227,21 +227,21 @@
             <div class="email-badge">{{ email }}</div>
             {% endif %}
 
-            <a href="/static/downloads/MTT_InfiniteOptimizer_Setup_v1.1.0.exe"
+            <a href="/static/downloads/MTT_InfiniteOptimizer_Setup_v{{ app_version }}.exe"
                class="download-btn"
                download>
-                ⬇ Download MTT Infinite Optimizer v1.1.0
+                ⬇ Download MTT Infinite Optimizer v{{ app_version }}
             </a>
             <div class="version-tag">Windows 10/11 · 64-bit · Free · Installer (.exe)</div>
 
             <div class="info-grid">
                 <div class="info-item">
                     <div class="info-label">Version</div>
-                    <div class="info-val">v1.1.0</div>
+                    <div class="info-val">v{{ app_version }}</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Build</div>
-                    <div class="info-val">110</div>
+                    <div class="info-val">{{ app_build }}</div>
                 </div>
                 <div class="info-item">
                     <div class="info-label">Platform</div>

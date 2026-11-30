@@ -58,6 +58,8 @@ def send_verification_email(to_email, token):
         log_activity(f"Email not sent (no Resend creds) for {to_email}", "WARN")
         return False
     verify_url = f"{SITE_URL}/verify-email/{token}"
+    from core.util import get_local_version
+    ver = get_local_version().get("version", "")
     from_addr = f"MTT Infinite Optimizer <{creds['from_email']}>"
     html_body = f"""<!DOCTYPE html>
 <html lang="en">
@@ -100,12 +102,12 @@ def send_verification_email(to_email, token):
     <div class="banner">
       <div class="banner-logo"><span>⚡ Macro Tech Titan</span></div>
       <h1>MTT Infinite Optimizer</h1>
-      <p>Windows System Utility v1.1.0</p>
+      <p>Windows System Utility v{ver}</p>
     </div>
 
     <div class="body">
       <p>Hi there,</p>
-      <p>Thanks for requesting a download of <strong>MTT Windows Infinite Optimizer v1.1.0</strong>. Click the button below to verify your email and unlock your free download link.</p>
+      <p>Thanks for requesting a download of <strong>MTT Windows Infinite Optimizer v{ver}</strong>. Click the button below to verify your email and unlock your free download link.</p>
 
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto;">
         <tr>

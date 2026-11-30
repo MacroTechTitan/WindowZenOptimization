@@ -122,7 +122,7 @@
                      any more: no crop can leak it at any size. -->
                     <img src="/static/images/mtt-logo.png" alt="MTT — Macro Tech Titan" class="mtt-wordmark" style="height: 32px; width: auto; flex: none; margin-right: 6px; vertical-align: middle;">
                     <span class="app-title">MTT INFINITE OPTIMIZER</span>
-                    <span class="app-version">v1.1.0</span>
+                    <span class="app-version">v{{ app_version }}</span>
                 </div>
             </div>
             <div class="top-bar-right">
@@ -2369,7 +2369,7 @@
                             <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.8; font-family: 'JetBrains Mono', monospace;">
                                 <div class="info-row" style="margin-bottom: 6px;">
                                     <span class="info-label">Installed version</span>
-                                    <span class="info-value" id="update-local-version">1.1.0 (build 110)</span>
+                                    <span class="info-value" id="update-local-version">{{ app_version }} (build {{ app_build }})</span>
                                 </div>
                                 <div class="info-row" style="margin-bottom: 6px;">
                                     <span class="info-label">Update server</span>
@@ -2675,7 +2675,7 @@
                     </div>
                     <div class="panel-body">
                         <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.8;">
-                            <p><strong style="color: var(--text-primary);">MTT Windows Infinite Optimizer v1.1.0</strong></p>
+                            <p><strong style="color: var(--text-primary);">MTT Windows Infinite Optimizer v{{ app_version }}</strong></p>
                             <p style="margin-top: 8px;">A comprehensive Windows system utility designed for power users who want full control over their system's performance, security, and maintenance.</p>
                             <div style="margin-top: 16px; padding: 16px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px;">
                                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent-cyan); margin-bottom: 8px;">System Requirements</div>

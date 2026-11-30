@@ -117,6 +117,14 @@ from routes.readiness import bp as readiness_bp
 app.register_blueprint(readiness_bp)
 
 
+@app.context_processor
+def inject_app_version():
+    """Every template shows the version from version.json — one source of truth."""
+    from core.util import get_local_version
+    v = get_local_version()
+    return {"app_version": v.get("version", ""), "app_build": v.get("build", "")}
+
+
 if __name__ == "__main__":
     scheduler.start()
     setup_scheduler()

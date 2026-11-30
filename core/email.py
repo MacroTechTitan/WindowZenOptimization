@@ -151,8 +151,8 @@ def send_verification_email(to_email, token):
           <td style="padding:6px 0 0 6px;vertical-align:top">
             <div class="feat-item">
               <div class="icon">⚡</div>
-              <div class="label">Startup Boost</div>
-              <div class="desc">Optimize boot speed</div>
+              <div class="label">Startup Manager</div>
+              <div class="desc">Review what runs at boot</div>
             </div>
           </td>
         </tr>

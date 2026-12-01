@@ -47,6 +47,40 @@ def _only_reported(files, items):
     return chosen, unknown
 
 
+def _unique_dest(dest_dir, name):
+    """A path in dest_dir that does not exist yet ("name (2).ext", ...).
+
+    shutil.move onto an existing file overwrites it on Windows (rename fails,
+    then copy2 replaces the target), so a same-named file already in the
+    archive would be silently lost. Never reuse an existing name.
+    """
+    base, ext = os.path.splitext(name)
+    dest = os.path.join(dest_dir, name)
+    n = 2
+    while os.path.exists(dest):
+        dest = os.path.join(dest_dir, f"{base} ({n}){ext}")
+        n += 1
+    return dest
+
+
+def _only_previewed(actions, preview):
+    """Keep only actions the server's latest preview produced (same path AND
+    same action text). The client cannot add paths or invent destinations."""
+    known = {(os.path.normcase(a.get("path", "")), a.get("action", "")): a
+             for a in preview or [] if a.get("path")}
+    chosen, unknown = [], []
+    for a in actions or []:
+        key = (os.path.normcase(str((a or {}).get("path", ""))), (a or {}).get("action", ""))
+        if key in known:
+            chosen.append(known[key])
+        else:
+            unknown.append({"path": str((a or {}).get("path", "")),
+                            "reason": "not in the current preview — preview again and retry"})
+    if unknown:
+        log_activity(f"{len(unknown)} organize action(s) not in the current preview were ignored", "WARN")
+    return chosen, unknown
+
+
 @bp.route("/api/file-organizer/scan", methods=["POST"])
 def api_file_organizer_scan():
     data = request.get_json() or {}
@@ -240,7 +274,7 @@ def api_large_files_archive():
             try:
                 if os.path.isfile(fp):
                     os.makedirs(archive_dir, exist_ok=True)
-                    dest = os.path.join(archive_dir, os.path.basename(fp))
+                    dest = _unique_dest(archive_dir, os.path.basename(fp))
                     shutil.move(fp, dest)
                     moved += 1
                     archived.add(fp)
@@ -381,9 +415,9 @@ def api_organize_preview():
 def api_organize_execute():
     data = request.get_json() or {}
     dry_run = data.get("dry_run", False)
-    actions = data.get("actions", organize_preview_results.get("actions", []))
+    preview = organize_preview_results.get("actions", [])
+    actions, blocked = _only_previewed(data.get("actions", preview), preview)
     executed = 0
-    blocked = []
     for act in actions:
         fp = act.get("path", "")
         action_desc = act.get("action", "")
@@ -404,7 +438,7 @@ def api_organize_execute():
             if "Archive" in action_desc:
                 archive_dir = os.path.join(os.path.dirname(fp), "Archive")
                 os.makedirs(archive_dir, exist_ok=True)
-                dest = os.path.join(archive_dir, os.path.basename(fp))
+                dest = _unique_dest(archive_dir, os.path.basename(fp))
                 shutil.move(fp, dest)
                 log_undo("move", f"Archived: {os.path.basename(fp)}", {"from": fp, "to": dest})
             elif "Move to" in action_desc:
@@ -412,7 +446,7 @@ def api_organize_execute():
                 rel_dest = action_desc.replace("Move to ", "").rstrip("/")
                 dest_dir = os.path.join(home, rel_dest)
                 os.makedirs(dest_dir, exist_ok=True)
-                dest = os.path.join(dest_dir, os.path.basename(fp))
+                dest = _unique_dest(dest_dir, os.path.basename(fp))
                 shutil.move(fp, dest)
                 log_undo("move", f"Moved: {os.path.basename(fp)}", {"from": fp, "to": dest})
             executed += 1

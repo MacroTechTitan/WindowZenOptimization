@@ -67,5 +67,45 @@ class LegacyFileRoutesScope(unittest.TestCase):
         self.assertIn(self.unlisted, [b["path"] for b in r["blocked"]])
 
 
+class OrganizeExecuteScope(unittest.TestCase):
+    """/api/organize/execute acts only on the server's latest preview, and a
+    move never overwrites an existing file. Real moves, inside .scratch/ only."""
+
+    def setUp(self):
+        import app
+        import routes.files as rf
+        self.rf = rf
+        self.c = app.app.test_client()
+        self.d = scratch("hardening-organize")
+        self.listed = write_file(os.path.join(self.d, "report.bin"), content=b"NEW")
+        self.unlisted = write_file(os.path.join(self.d, "other.bin"), content=b"OTHER")
+        self.existing = write_file(os.path.join(self.d, "Archive", "report.bin"), content=b"OLD")
+        self._saved = list(rf.organize_preview_results.get("actions", []))
+        self.act = {"file": "report.bin", "path": self.listed, "action": "Archive (older than 30 days)"}
+        rf.organize_preview_results["actions"] = [self.act]
+
+    def tearDown(self):
+        self.rf.organize_preview_results["actions"] = self._saved
+
+    def test_forged_actions_ignored_and_archive_never_overwrites(self):
+        forged = [{"path": self.unlisted, "action": "Archive (older than 30 days)"},
+                  {"path": self.listed, "action": "Move to ../../../Windows/"}]
+        r = self.c.post("/api/organize/execute", json={"actions": [self.act] + forged}).get_json()
+        self.assertEqual(r["executed"], 1)
+        self.assertEqual(len(r["blocked"]), 2)
+        self.assertTrue(os.path.exists(self.unlisted), "unpreviewed file must not move")
+        with open(self.existing, "rb") as f:
+            self.assertEqual(f.read(), b"OLD", "existing archive file must not be overwritten")
+        with open(os.path.join(self.d, "Archive", "report (2).bin"), "rb") as f:
+            self.assertEqual(f.read(), b"NEW")
+        self.assertFalse(os.path.exists(self.listed))
+
+    def test_unique_dest(self):
+        self.assertEqual(self.rf._unique_dest(os.path.join(self.d, "Archive"), "report.bin"),
+                         os.path.join(self.d, "Archive", "report (2).bin"))
+        self.assertEqual(self.rf._unique_dest(os.path.join(self.d, "Archive"), "fresh.bin"),
+                         os.path.join(self.d, "Archive", "fresh.bin"))
+
+
 if __name__ == "__main__":
     unittest.main()

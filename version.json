@@ -1,15 +1,16 @@
 {
-  "version": "1.3.0",
-  "build": 130,
-  "release_date": "2026-11-30",
+  "version": "1.3.1",
+  "build": 131,
+  "release_date": "2026-12-01",
   "channel": "stable",
   "changelog": [
-    "AI Workstation: GPU/VRAM monitor, VRAM reclaimer, model and cache managers, compute-session tools, readiness report and pre-run checklist",
-    "Large File Finder, Deep Clean parity with Windows Disk Cleanup, Clutter Finder, security posture report",
-    "Every removal of user files goes to the Recycle Bin behind a restore point"
+    "Download needs no email: buttons go straight to GitHub Releases; email signup is optional release updates",
+    "VRAM reclaimer: the Administrator retry re-checks the process start time, so a reused process ID is never stopped",
+    "Archive and organize moves never overwrite an existing file and act only on previewed files",
+    "Removal dialogs say what happens: restore point first, then the Recycle Bin, restorable from there"
   ],
   "download_url": "https://windowzen.macrotechtitan.com/static/downloads/latest.zip",
-  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.3.0/MTT_InfiniteOptimizer_Setup_v1.3.0.exe",
+  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.3.1/MTT_InfiniteOptimizer_Setup_v1.3.1.exe",
   "min_supported_version": "1.0.0",
   "update_server": "https://windowzen.macrotechtitan.com/updates/version.json"
 }

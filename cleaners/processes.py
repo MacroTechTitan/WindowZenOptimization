@@ -26,21 +26,55 @@ TERMINATE_GRACE_S = 5.0
 STALE_IDLE_MIN_UPTIME_S = 30 * 60
 
 
-def _elevated_taskkill(pid):
+# Exit codes of the elevated kill script (also used by the tests).
+ELEVATED_GONE, ELEVATED_STALE = 3, 2
+
+
+def elevated_kill_script(pid, create_time):
+    """PowerShell run elevated AFTER the UAC prompt is approved.
+
+    The prompt can stay open for minutes; if the selected process exits in
+    that time and Windows hands its PID to another program, a bare
+    ``taskkill /PID n`` would kill that other program. So the elevated side
+    re-checks the start time against the user's token and stops the process
+    only on an exact match. Anything it cannot read fails closed (no kill).
+    """
+    pid, ct = int(pid), float(create_time)
+    return (
+        "$ErrorActionPreference = 'Stop'\n"
+        f"try {{ $p = Get-Process -Id {pid} }} catch {{ exit {ELEVATED_GONE} }}\n"
+        "$st = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() / 1000.0\n"
+        f"if ([Math]::Abs($st - {ct:.6f}) -gt 0.01) {{ exit {ELEVATED_STALE} }}\n"
+        f"Stop-Process -Id {pid} -Force\n"
+        "exit 0\n"
+    )
+
+
+def _powershell_args(script):
+    import base64
+    enc = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return f"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {enc}"
+
+
+def _elevated_taskkill(pid, create_time):
     """Same elevation path as the app uninstaller: ShellExecuteW 'runas',
-    which shows the UAC prompt. Returns (launched, message)."""
+    which shows the UAC prompt. The elevated command re-verifies the process
+    start time before stopping it (see elevated_kill_script).
+    Returns (launched, message)."""
     if not IS_WINDOWS:
         return False, "Elevation is Windows-only."
     import ctypes
     try:
         ret = ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", "taskkill.exe", f"/PID {int(pid)} /F", None, 0)
+            None, "runas", "powershell.exe",
+            _powershell_args(elevated_kill_script(pid, create_time)), None, 0)
     except Exception as e:
         return False, f"Could not request elevation: {e}"
     if isinstance(ret, int) and ret <= 32:
         return False, ("The UAC prompt was declined." if ret == 5
                        else f"Elevation failed (ShellExecute code {ret}).")
-    return True, "Elevated taskkill launched — approve the UAC prompt."
+    return True, ("Elevated stop launched — approve the UAC prompt. It only stops the "
+                  "process if it is still the same one you selected.")
 
 
 def _wait_gone(proc, timeout):
@@ -93,7 +127,15 @@ def terminate(tokens, allowed_tokens, confirm=False, elevate=False,
             done.append(info)
         except psutil.AccessDenied:
             if elevate:
-                ok, msg = elevator(proc.pid)
+                # Re-verify identity right before elevating: the token's start
+                # time must still match the live process at this PID.
+                again, why = resolve_token(token)
+                if again is None or again.pid != proc.pid:
+                    refused.append({"token": token, "name": info["name"], "pid": proc.pid,
+                                    "reason": why or "process identity changed — refresh and select again"})
+                    continue
+                ct = float(str(token).split(":", 1)[1])
+                ok, msg = elevator(proc.pid, ct)
                 (elevated if ok else errors).append({**info, "message": msg})
             else:
                 needs_elevation.append({**info, "message": "Access denied — needs Administrator."})
@@ -104,7 +146,7 @@ def terminate(tokens, allowed_tokens, confirm=False, elevate=False,
     items = [{"path": f"{d['name']} (PID {d['pid']})", "bytes": int(d.get("vram_bytes") or 0),
               "action": "terminated", "destination": "Terminated"} for d in done]
     items += [{"path": f"{d['name']} (PID {d['pid']})", "bytes": 0,
-               "action": "elevated", "destination": "Elevated taskkill requested"} for d in elevated]
+               "action": "elevated", "destination": "Elevated stop requested (start time re-checked)"} for d in elevated]
     activity_log.add_section(
         op, "Terminated processes", count=len(done), items=items,
         skipped=[{"path": r.get("name") or r["token"], "reason": r["reason"]} for r in refused]

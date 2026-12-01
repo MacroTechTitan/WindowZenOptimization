@@ -67,11 +67,11 @@ class TerminateTests(unittest.TestCase):
         cp.describe = lambda p: {"pid": p.pid, "token": self.token, "name": "dummy.exe"}
         try:
             payload, _ = cp.terminate([self.token], {self.token}, confirm=True,
-                                      elevator=lambda pid: calls.append(pid) or (True, "x"))
+                                      elevator=lambda pid, ct: calls.append(pid) or (True, "x"))
             self.assertEqual(calls, [], "must not elevate unless the user opted in")
             self.assertEqual(len(payload["needs_elevation"]), 1)
             payload, _ = cp.terminate([self.token], {self.token}, confirm=True, elevate=True,
-                                      elevator=lambda pid: calls.append(pid) or (True, "x"))
+                                      elevator=lambda pid, ct: calls.append(pid) or (True, "x"))
             self.assertEqual(calls, [self.dummy.pid])
         finally:
             cp.resolve_token, cp.protection_reason, cp.describe = orig_resolve, orig_prot, orig_desc

@@ -85,7 +85,7 @@ class BenignNeverKilled(unittest.TestCase):
         elevations = []
         with _NoKill() as nk:
             payload, code = cp.terminate(list(tokens), set(tokens), confirm=True, elevate=True,
-                                         elevator=lambda pid: elevations.append(pid) or (True, ""))
+                                         elevator=lambda pid, ct: elevations.append(pid) or (True, ""))
         self.assertEqual(code, 200)
         self.assertEqual(nk.calls, [], "no terminate/kill call may reach a benign process")
         self.assertEqual(elevations, [], "no elevated taskkill may be launched")
@@ -134,6 +134,76 @@ class BenignNeverKilled(unittest.TestCase):
         fake = mock.Mock(pid=99999)
         fake.name.return_value = "Explorer.EXE"
         self.assertIn("system process", protection_reason(fake, own=set(), user="x"))
+
+
+class ElevatedRetryStalePid(unittest.TestCase):
+    """The 'Retry as Administrator' path must never stop a process other than
+    the one the user selected, even if the PID is reused while the UAC prompt
+    is open. Tested only against a dummy process this test spawns."""
+
+    def setUp(self):
+        from tests.aiw_support import spawn_dummy
+        self.dummy = spawn_dummy(hold_mb=1)
+        self.proc = psutil.Process(self.dummy.pid)
+        self.token = token_for(self.proc)
+
+    def tearDown(self):
+        from tests.aiw_support import reap
+        reap(self.dummy)
+
+    def _denied(self):
+        pid = self.dummy.pid
+
+        class Denied:
+            def __init__(self):
+                self.pid = pid
+
+            def terminate(self):
+                raise psutil.AccessDenied(pid)
+        return Denied()
+
+    def test_refuses_before_uac_when_start_time_changed(self):
+        """The process exited and its PID now belongs to something else:
+        identity re-check fails, so no elevation is ever requested."""
+        elevations, calls = [], iter([(self._denied(), ""), (None, "that process has exited "
+                                                             "(its ID now belongs to another program)")])
+        with mock.patch.object(cp, "resolve_token", lambda t: next(calls)), \
+             mock.patch.object(cp, "protection_reason", lambda p, o, u: ""), \
+             mock.patch.object(cp, "describe", lambda p: {"pid": p.pid, "name": "dummy.exe"}):
+            payload, _ = cp.terminate([self.token], {self.token}, confirm=True, elevate=True,
+                                      elevator=lambda pid, ct: elevations.append(pid) or (True, ""))
+        self.assertEqual(elevations, [], "a stale PID must never reach the elevated kill")
+        self.assertEqual(payload["elevated"], [])
+        self.assertIn("exited", payload["refused"][0]["reason"])
+
+    def test_elevator_receives_the_tokens_start_time(self):
+        got = []
+        with mock.patch.object(cp, "resolve_token", lambda t: (self._denied(), "")), \
+             mock.patch.object(cp, "protection_reason", lambda p, o, u: ""), \
+             mock.patch.object(cp, "describe", lambda p: {"pid": p.pid, "name": "dummy.exe"}):
+            cp.terminate([self.token], {self.token}, confirm=True, elevate=True,
+                         elevator=lambda pid, ct: got.append((pid, ct)) or (True, ""))
+        self.assertEqual(got, [(self.dummy.pid, float(self.token.split(":", 1)[1]))])
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell check is Windows-only")
+    def test_elevated_script_only_stops_exact_start_time(self):
+        """Run the exact script the elevated step runs (here unelevated, on
+        our own dummy): a mismatched start time leaves it alive; the real
+        start time stops it."""
+        import subprocess
+        ct = self.proc.create_time()
+
+        def run(script):
+            return subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
+                                   "-Command", script], capture_output=True, timeout=60).returncode
+
+        rc = run(cp.elevated_kill_script(self.dummy.pid, ct - 5))
+        self.assertEqual(rc, cp.ELEVATED_STALE)
+        self.assertTrue(self.proc.is_running(), "stale start time must not stop the process")
+        rc = run(cp.elevated_kill_script(self.dummy.pid, ct))
+        self.assertEqual(rc, 0)
+        self.proc.wait(timeout=10)
+        self.assertFalse(self.proc.is_running())
 
 
 if __name__ == "__main__":

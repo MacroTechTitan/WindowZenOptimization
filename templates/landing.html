@@ -1218,7 +1218,7 @@
         }
         .text-ad-cta:hover { background: rgba(6,182,212,0.08); }
 
-        /* ── Email Gate Modal ── */
+        /* ── Optional release-updates signup modal ── */
         .modal-overlay {
             display: none; position: fixed; inset: 0;
             background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
@@ -1461,7 +1461,7 @@
     <!-- ── Promo announcement bar ── -->
     <div class="promo-bar" id="promo-bar">
         ⚡ <strong>v{{ app_version }} Now Available</strong> — AI Workstation tools, Large File Finder, Deep Clean &amp; more.
-        &nbsp;<a href="#" onclick="openDownloadModal(event)">Get the free download →</a>
+        &nbsp;<a href="{{ releases_url }}" target="_blank" rel="noopener">Get the free download →</a>
         <button class="promo-bar-close" onclick="dismissPromoBar()" aria-label="Dismiss">&times;</button>
     </div>
 
@@ -1478,7 +1478,7 @@
             <a href="#features" class="nav-link">Features</a>
             <a href="#showcase" class="nav-link">Showcase</a>
             <a href="#tech" class="nav-link">Tech Stack</a>
-            <a href="#" class="nav-btn-download" onclick="openDownloadModal(event)">&#x2B07; Download Installer</a>
+            <a href="{{ releases_url }}" target="_blank" rel="noopener" class="nav-btn-download">&#x2B07; Download Installer</a>
             <a href="/app" class="nav-btn">Launch Demo</a>
         </div>
     </nav>
@@ -1493,7 +1493,7 @@
                 A comprehensive Windows system utility with real-time monitoring, intelligent cleanup, Health Score diagnostics, App &amp; Bloat Manager, startup impact scoring, cybersecurity scanning, and wellness tracking — in a sleek terminal-style interface.
             </p>
             <div class="hero-actions">
-                <a href="#" class="btn-hero btn-hero-download" onclick="openDownloadModal(event)">
+                <a href="{{ releases_url }}" target="_blank" rel="noopener" class="btn-hero btn-hero-download">
                     &#x2B07; Download Windows Installer
                 </a>
                 <a href="/app" class="btn-hero btn-hero-primary">
@@ -2223,7 +2223,7 @@
             <h3>MTT Windows Infinite Optimizer Is Built for the AI Era</h3>
             <p>As AI becomes part of everyday workflows, keeping your system optimized is no longer optional. MTT Windows Infinite Optimizer automates the cleanup process — with a real-time <strong>Health Score</strong>, automatic <strong>Bloat Detection</strong>, <strong>Startup Impact Scoring</strong>, AI cache cleanup, large file management, and network repair — so your machine stays fast, clean, and ready for anything.</p>
             <div class="hero-actions" style="justify-content: center; flex-wrap: wrap;">
-                <a href="#" class="btn-hero btn-hero-download" onclick="openDownloadModal(event)">
+                <a href="{{ releases_url }}" target="_blank" rel="noopener" class="btn-hero btn-hero-download">
                     &#x2B07; Download Now — It&rsquo;s Free
                 </a>
                 <a href="/app" class="btn-hero btn-hero-primary">
@@ -2394,8 +2394,9 @@
     <section class="cta-section">
         <h2 class="cta-title">Ready to Optimize?</h2>
         <p class="cta-desc">Download the Windows installer and take control of your system performance, security, and wellness.</p>
+        <p class="cta-desc" style="font-size:13px;">No email needed. <a href="#" onclick="openDownloadModal(event)" style="color:var(--accent-cyan);">Want a note when a new version ships? (optional)</a></p>
         <div class="hero-actions">
-            <a href="#" class="btn-hero btn-hero-download" onclick="openDownloadModal(event)">
+            <a href="{{ releases_url }}" target="_blank" rel="noopener" class="btn-hero btn-hero-download">
                 &#x2B07; Download Windows Installer
             </a>
             <a href="/app" class="btn-hero btn-hero-primary">
@@ -2514,7 +2515,7 @@
             const inp = document.getElementById('modal-email-input');
             if (inp) inp.value = '';
             const btn = document.getElementById('modal-submit-btn');
-            if (btn) { btn.disabled = false; btn.textContent = 'Send My Link'; }
+            if (btn) { btn.disabled = false; btn.textContent = 'Notify Me'; }
         }
 
         async function submitDownloadEmail() {
@@ -2544,13 +2545,13 @@
                     errEl.textContent = '❌ ' + (data.error || 'Something went wrong. Try again.');
                     errEl.style.display = 'block';
                     btn.disabled = false;
-                    btn.textContent = 'Send My Link';
+                    btn.textContent = 'Notify Me';
                 }
             } catch (e) {
                 errEl.textContent = '❌ Network error. Please try again.';
                 errEl.style.display = 'block';
                 btn.disabled = false;
-                btn.textContent = 'Send My Link';
+                btn.textContent = 'Notify Me';
             }
         }
 
@@ -2562,22 +2563,22 @@
         });
     </script>
 
-    <!-- ── Email Gate Modal ── -->
+    <!-- ── Optional release-updates signup (never required to download) ── -->
     <div class="modal-overlay" id="download-modal">
         <div class="modal-card">
             <button class="modal-close" onclick="closeDownloadModal()" aria-label="Close">&times;</button>
 
             <div id="modal-form-state">
                 <div class="modal-icon">⬇️</div>
-                <div class="modal-title">Get Your Download Link</div>
-                <p class="modal-sub">Enter your email and we'll send you a free download link for <strong>MTT Windows Infinite Optimizer v{{ app_version }}</strong>. No spam — just your link.</p>
+                <div class="modal-title">Get Release Updates</div>
+                <p class="modal-sub">Optional. The download never needs an email — <a href="{{ releases_url }}" target="_blank" rel="noopener" style="color:var(--accent-cyan);">get it from GitHub Releases</a>. Leave your address if you'd like a note when a new version ships. No spam.</p>
                 <div class="modal-input-row">
                     <input type="email"
                            class="modal-input"
                            id="modal-email-input"
                            placeholder="your@email.com"
                            onkeydown="if(event.key==='Enter')submitDownloadEmail()">
-                    <button class="modal-submit-btn" id="modal-submit-btn" onclick="submitDownloadEmail()">Send My Link</button>
+                    <button class="modal-submit-btn" id="modal-submit-btn" onclick="submitDownloadEmail()">Notify Me</button>
                 </div>
                 <div class="modal-error" id="modal-error"></div>
                 <p style="font-size:11px;color:var(--text-muted);margin-top:14px;font-family:'JetBrains Mono',monospace;">
@@ -2590,7 +2591,7 @@
                 <h3>Check Your Inbox!</h3>
                 <p>We sent a verification link to<br>
                    <strong style="color:var(--accent-cyan)" id="modal-success-email"></strong><br><br>
-                   Click the link in that email to verify and unlock your download. Check your spam folder if you don't see it within a minute.
+                   Click the link in that email to confirm your signup. Check your spam folder if you don't see it within a minute.
                 </p>
                 <button onclick="closeDownloadModal()" style="margin-top:20px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.3);color:var(--accent-cyan);padding:10px 24px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;">
                     Got it ✓

@@ -6,6 +6,8 @@ import urllib.request
 from core.util import log_activity
 from core.state import SITE_URL
 
+RELEASES_URL = "https://github.com/MacroTechTitan/WindowZenOptimization/releases/latest"
+
 try:
     import resend
     _RESEND_AVAILABLE = True
@@ -107,7 +109,8 @@ def send_verification_email(to_email, token):
 
     <div class="body">
       <p>Hi there,</p>
-      <p>Thanks for requesting a download of <strong>MTT Windows Infinite Optimizer v{ver}</strong>. Click the button below to verify your email and unlock your free download link.</p>
+      <p>Thanks for signing up for release updates for <strong>MTT Windows Infinite Optimizer</strong> (current version v{ver}). Click the button below to confirm your email.</p>
+      <p class="muted">The download never needs an email — it's always at <a href="{RELEASES_URL}">GitHub Releases</a>.</p>
 
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto;">
         <tr>
@@ -115,7 +118,7 @@ def send_verification_email(to_email, token):
             <a href="{verify_url}"
                target="_blank"
                style="display:inline-block;padding:16px 40px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;font-family:Helvetica,Arial,sans-serif;letter-spacing:0.3px;">
-              ✅ &nbsp;Verify Email &amp; Get Download
+              ✅ &nbsp;Confirm Email
             </a>
           </td>
         </tr>
@@ -167,7 +170,7 @@ def send_verification_email(to_email, token):
     </div>
 
     <div class="footer">
-      <p>You received this because you requested a download at<br>
+      <p>You received this because you signed up for release updates at<br>
       <a href="https://windowzen.macrotechtitan.com">windowzen.macrotechtitan.com</a><br><br>
       If you didn't request this, you can safely ignore this email.</p>
     </div>
@@ -184,7 +187,7 @@ def send_verification_email(to_email, token):
         result = resend.Emails.send({
             "from": from_addr,
             "to": [to_email],
-            "subject": "⚡ Your MTT Infinite Optimizer Download Link",
+            "subject": "Confirm your MTT Infinite Optimizer release updates",
             "html": html_body,
         })
         log_activity(f"Verification email sent → {to_email} (id:{getattr(result, 'id', '?')})", "SUCCESS")

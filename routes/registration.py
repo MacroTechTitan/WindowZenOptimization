@@ -1,4 +1,9 @@
-"""Email registration gateway: signup, verification link, and download page."""
+"""Optional release-updates email signup, and the public download page.
+
+The download is NOT gated: every download button links to GitHub Releases
+and /download/<token> renders for anyone. The email signup (with its
+verification link) is an optional extra for release notifications.
+"""
 import uuid
 from datetime import datetime, timedelta
 
@@ -24,7 +29,7 @@ def register_download():
         existing = registrations.get(email)
         if existing and existing.get("verified"):
             send_verification_email(email, existing["token"])
-            return jsonify({"ok": True, "resent": True, "message": "Already verified! Resent your download link."})
+            return jsonify({"ok": True, "resent": True, "message": "You're already signed up for release updates."})
         if existing and not existing.get("verified"):
             token = existing["token"]
             registrations[email]["registered_at"] = datetime.utcnow().isoformat()
@@ -57,7 +62,7 @@ def verify_email(token):
                 try:
                     registered_at = datetime.fromisoformat(info.get("registered_at", ""))
                     if datetime.utcnow() - registered_at > timedelta(days=TOKEN_EXPIRY_DAYS):
-                        return render_template("download.html", error="This link has expired (links are valid for 7 days). Please request a new one.", token=None, email=None)
+                        return render_template("download.html", error="This confirmation link has expired (links are valid for 7 days). You can still download below.", token=None, email=None)
                 except Exception:
                     pass
                 with _reg_lock:
@@ -65,15 +70,17 @@ def verify_email(token):
                     registrations[email]["verified_at"] = datetime.utcnow().isoformat()
                     save_registrations(registrations)
                 increment_analytics("downloads")
-                log_activity(f"Email verified: {email} — download unlocked", "SUCCESS")
+                log_activity(f"Email verified: {email} — release-updates signup confirmed", "SUCCESS")
             return redirect(f"/download/{token}")
-    return render_template("download.html", error="This link is invalid or has expired. Please request a new one.", token=None, email=None)
+    return render_template("download.html", error="This confirmation link is invalid or has expired. You can still download below.", token=None, email=None)
 
 
 @bp.route("/download/<token>")
 def download_page(token):
+    """Public download page. The token only decides whether to show the
+    'signup confirmed' badge; the download itself needs no token or email."""
     registrations = load_registrations()
     for email, info in registrations.items():
         if info.get("token") == token and info.get("verified"):
             return render_template("download.html", error=None, token=token, email=email)
-    return redirect("/")
+    return render_template("download.html", error=None, token=None, email=None)

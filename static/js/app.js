@@ -1278,18 +1278,18 @@ const App = {
             this.showNotification('No files selected', 'error');
             return;
         }
-        if (!confirm(`Delete ${paths.length} file(s)? This cannot be undone.`)) return;
+        if (!confirm(`Move ${paths.length} file(s) to the Recycle Bin?\n\n${this.RECYCLE_NOTE}`)) return;
         try {
-            await fetch('/api/file-organizer/delete', {
+            const res = await fetch('/api/file-organizer/delete', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ files: paths, category })
             });
-            this.showNotification(`${paths.length} file(s) deleted`);
+            this._notifyRecycled(res.status, await res.json(), 'file(s)');
             this.refreshFileOrganizer();
             this.showCleanupResult('file-organizer-results');
         } catch(e) {
-            this.showNotification('Failed to delete files', 'error');
+            this.showNotification('Failed to remove files', 'error');
         }
     },
 
@@ -1758,22 +1758,38 @@ const App = {
 
     async deleteLargeFile(path) {
         const dryRun = document.getElementById('large-files-dry-run')?.checked || false;
-        if (!dryRun && !confirm(`Delete this file?\n${path}`)) return;
+        if (!dryRun && !confirm(`Move this file to the Recycle Bin?\n${path}\n\n${this.RECYCLE_NOTE}`)) return;
         try {
-            await fetch('/api/large-files/delete', {
+            const res = await fetch('/api/large-files/delete', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({files: [path], dry_run: dryRun})
             });
-            this.showNotification(dryRun ? '[DRY RUN] File would be deleted' : 'File deleted', 'success');
+            const data = await res.json();
+            if (dryRun) this.showNotification('[DRY RUN] File would be moved to the Recycle Bin', 'success');
+            else this._notifyRecycled(res.status, data, 'file(s)');
             this.refreshLargeFiles();
             if (!dryRun) this.showCleanupResult('large-files-results');
-        } catch(e) { this.showNotification('Delete failed', 'error'); }
+        } catch(e) { this.showNotification('Remove failed', 'error'); }
+    },
+
+    // Shared wording for actions that send items to the Recycle Bin.
+    RECYCLE_NOTE: 'A System Restore point is created first. Items go to the Recycle Bin, ' +
+                  'so you can restore them from there.',
+
+    _notifyRecycled(httpStatus, data, noun) {
+        if (httpStatus === 409 || (data && data.status && data.status !== 'ok')) {
+            this.showNotification((data && data.message) || 'Nothing was removed.', 'error');
+            return;
+        }
+        const n = (data && data.deleted) || 0;
+        this.showNotification(`${n} ${noun} moved to the Recycle Bin`, n ? 'success' : 'info');
     },
 
     async archiveLargeFile(path) {
         const dryRun = document.getElementById('large-files-dry-run')?.checked || false;
-        if (!dryRun && !confirm(`Archive this file to ~/Archive?\n${path}`)) return;
+        if (!dryRun && !confirm(`Move this file to ~/Archive?\n${path}\n\nNothing is deleted. ` +
+                                `You can move it back with Undo.`)) return;
         try {
             await fetch('/api/large-files/archive', {
                 method: 'POST',
@@ -2284,7 +2300,7 @@ const App = {
     },
 
     async _deleteEmptyFolder(path) {
-        if (!confirm(`Remove empty folder?\n${path}`)) return;
+        if (!confirm(`Move this empty folder to the Recycle Bin?\n${path}\n\n${this.RECYCLE_NOTE}`)) return;
         const res = await fetch('/api/cleaner/delete-empty-folders', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({paths:[path]})
@@ -2298,7 +2314,7 @@ const App = {
         const cbs = document.querySelectorAll('.empty-folder-cb:checked');
         const paths = Array.from(cbs).map(c => c.value);
         if (!paths.length) { this.showNotification('No folders selected', 'info'); return; }
-        if (!confirm(`Remove ${paths.length} empty folder(s)? This cannot be undone.`)) return;
+        if (!confirm(`Move ${paths.length} empty folder(s) to the Recycle Bin?\n\n${this.RECYCLE_NOTE}`)) return;
         const res = await fetch('/api/cleaner/delete-empty-folders', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({paths})

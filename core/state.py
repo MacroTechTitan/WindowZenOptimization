@@ -43,10 +43,18 @@ scan_results = {
 
 cleaning_status = {
     "is_running": False,
+    "status": "idle",          # idle | running | complete | failed
     "current_task": "",
     "progress": 0,
-    "items_cleaned": 0,
-    "space_freed": 0,
+    "items_cleaned": 0,        # files actually deleted
+    "space_freed": 0,          # bytes actually deleted
+    "skipped": 0,              # files in use / access denied
+    "results": [],             # per category: label, count, bytes, skipped, destination
+    "message": "",
+    "log_id": "",
+    "restore_point": None,
+    "started_at": None,
+    "completed_at": None,
 }
 
 activity_data = {

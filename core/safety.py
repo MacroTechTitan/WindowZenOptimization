@@ -305,17 +305,65 @@ def check_recycle_capacity(paths, total_bytes):
 
 
 # ─── Recycle Bin delete ────────────────────────────────────────
-def send_to_recycle_bin(paths, allow_permanent=False, total_bytes=None):
+def _size_of(p):
+    try:
+        if os.path.isfile(p):
+            return os.path.getsize(p)
+        total = 0
+        for dirpath, _, filenames in os.walk(p):
+            for f in filenames:
+                try:
+                    total += os.path.getsize(os.path.join(dirpath, f))
+                except (OSError, PermissionError):
+                    pass
+        return total
+    except (OSError, PermissionError):
+        return 0
+
+
+# Shell / Win32 codes that mean "this item is in use or not ours to move".
+_IN_USE_CODES = {5: "access denied", 32: "in use by another program",
+                 33: "locked by another program", 0x78: "access denied",
+                 0x7C: "invalid path"}
+
+
+def _shell_delete(paths, flags):
+    """One SHFileOperationW FO_DELETE call. Returns the shell return code."""
+    buf = "\0".join(paths) + "\0\0"
+    op = SHFILEOPSTRUCTW()
+    op.hwnd = None
+    op.wFunc = FO_DELETE
+    op.pFrom = buf
+    op.pTo = None
+    op.fFlags = flags
+    op.fAnyOperationsAborted = 0
+    op.hNameMappings = None
+    op.lpszProgressTitle = None
+    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+
+
+def send_to_recycle_bin(paths, allow_permanent=False, total_bytes=None, sizes=None):
     """Move ``paths`` to the Recycle Bin. Never permanently deletes silently.
 
     ``allow_permanent`` must be set explicitly by the caller (surfaced to the
     user per-action) before a batch larger than the bin is attempted — the
     shell would otherwise turn that into an unrecoverable delete.
 
-    Returns {recycled, blocked, errors, bytes, permanent, capacity}.
+    ``sizes`` ({path: bytes}) may be passed when the caller already measured
+    the items; otherwise each item is measured here. ``bytes`` in the result
+    is the sum over the items ACTUALLY removed — never the planned total.
+
+    SHFileOperationW stops at the first item it cannot move (a temp file held
+    open by a running program, say) and leaves every later item untouched.
+    So after a failed batch the remaining items are retried, skipping each
+    item the shell stopped on, until every item has either moved or been
+    recorded as an error with its reason.
+
+    Returns {recycled, blocked, errors, bytes, planned_bytes, in_use,
+    permanent, capacity, message}.
     """
-    result = {"recycled": [], "blocked": [], "errors": [], "bytes": 0,
-              "permanent": False, "capacity": 0, "message": ""}
+    result = {"recycled": [], "blocked": [], "errors": [], "bytes": 0, "planned_bytes": 0,
+              "in_use": 0, "permanent": False, "capacity": 0, "message": ""}
     if not paths:
         return result
 
@@ -327,21 +375,13 @@ def send_to_recycle_bin(paths, allow_permanent=False, total_bytes=None):
     if not existing:
         return result
 
+    sizes = {p: (sizes or {}).get(p) for p in existing}
+    for p, s in sizes.items():
+        if s is None:
+            sizes[p] = _size_of(p)
     if total_bytes is None:
-        total_bytes = 0
-        for p in existing:
-            try:
-                if os.path.isfile(p):
-                    total_bytes += os.path.getsize(p)
-                else:
-                    for dirpath, _, filenames in os.walk(p):
-                        for f in filenames:
-                            try:
-                                total_bytes += os.path.getsize(os.path.join(dirpath, f))
-                            except (OSError, PermissionError):
-                                pass
-            except (OSError, PermissionError):
-                pass
+        total_bytes = sum(sizes.values())
+    result["planned_bytes"] = total_bytes
 
     fits, capacity = check_recycle_capacity(existing, total_bytes)
     result["capacity"] = capacity
@@ -374,38 +414,49 @@ def send_to_recycle_bin(paths, allow_permanent=False, total_bytes=None):
     if not result["permanent"]:
         flags |= FOF_ALLOWUNDO
 
-    buf = "\0".join(existing) + "\0\0"
-    op = SHFILEOPSTRUCTW()
-    op.hwnd = None
-    op.wFunc = FO_DELETE
-    op.pFrom = buf
-    op.pTo = None
-    op.fFlags = flags
-    op.fAnyOperationsAborted = 0
-    op.hNameMappings = None
-    op.lpszProgressTitle = None
-
-    try:
-        rc = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    except Exception as e:
-        result["errors"].append({"path": "(batch)", "error": str(e)})
-        log_activity(f"Recycle operation failed: {e}", "ERROR")
-        return result
-
-    if rc != 0:
-        result["errors"].append({"path": "(batch)", "error": f"Shell error code {rc}"})
-        log_activity(f"Recycle operation returned shell error {rc}", "ERROR")
+    remaining = list(existing)
+    failed = {}                      # path -> reason
+    # Bounded: every pass either finishes or retires the item it stopped on.
+    for _ in range(len(existing) + 1):
+        if not remaining:
+            break
+        try:
+            rc = _shell_delete(remaining, flags)
+        except Exception as e:
+            for p in remaining:
+                failed[p] = str(e)
+            log_activity(f"Recycle operation failed: {e}", "ERROR")
+            break
+        still = [p for p in remaining if os.path.exists(p)]
+        if not still:
+            break
+        if rc == 0:
+            for p in still:
+                failed[p] = "still present after operation"
+            break
+        # The shell processes in order and stops at the first failure: the
+        # first item still present is the one it could not move.
+        stuck = still[0]
+        failed[stuck] = _IN_USE_CODES.get(rc, f"shell error code {rc}")
+        remaining = still[1:]
 
     for p in existing:
         if not os.path.exists(p):
             result["recycled"].append(p)
         else:
-            result["errors"].append({"path": p, "error": "still present after operation"})
+            reason = failed.get(p, "still present after operation")
+            result["errors"].append({"path": p, "error": reason})
+            if reason in ("in use by another program", "locked by another program",
+                          "access denied"):
+                result["in_use"] += 1
 
-    result["bytes"] = total_bytes
+    result["bytes"] = sum(sizes[p] for p in result["recycled"])
     where = "permanently deleted" if result["permanent"] else "moved to Recycle Bin"
     log_activity(f"{len(result['recycled'])} item(s) {where} — "
-                 f"{format_bytes(total_bytes)} reclaimed", "SUCCESS")
+                 f"{format_bytes(result['bytes'])}"
+                 + (f"; {len(result['errors'])} item(s) could not be moved "
+                    f"({result['in_use']} in use or access denied)" if result["errors"] else ""),
+                 "SUCCESS" if result["recycled"] else "WARN")
     for p in result["recycled"]:
         log_activity(f"  {where}: {p}", "INFO")
     return result

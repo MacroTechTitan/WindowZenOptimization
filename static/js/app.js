@@ -477,14 +477,16 @@ const App = {
         try {
             const res = await fetch('/api/clean-status');
             const data = await res.json();
-            const bar = document.getElementById('clean-progress-bar');
-            const text = document.getElementById('clean-status-text');
-            if (bar) bar.style.width = data.progress + '%';
-            if (text) {
-                if (data.is_running) {
-                    text.textContent = `${data.current_task} (${data.progress}%)`;
-                } else if (data.progress === 100) {
-                    text.textContent = `Complete - ${this.formatBytes(data.space_freed)} freed`;
+            // Only the live run owns the result panel; on a page load we just
+            // reflect a run already in progress (e.g. the scheduled auto-clean).
+            if (data.is_running || !this._cleanPoller) {
+                const bar = document.getElementById('clean-progress-bar');
+                const text = document.getElementById('clean-status-text');
+                if (bar) bar.style.width = (data.progress || 0) + '%';
+                if (text && data.is_running) {
+                    text.textContent = `${data.current_task} ${data.progress}%`;
+                } else if (text && data.status === 'complete' && data.message) {
+                    text.textContent = `Last clean: ${data.message}`;
                 }
             }
         } catch(e) {}
@@ -698,43 +700,122 @@ const App = {
     },
 
     async startScan() {
-        const btn = document.getElementById('btn-scan');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Scanning...'; }
+        // Two pages carry a "Scan System" button with the same id; drive both.
+        const btns = Array.from(document.querySelectorAll('#btn-scan'));
+        const restore = () => btns.forEach(b => { b.disabled = false; b.innerHTML = '&#x1F50D; Scan System'; });
+        btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner"></span> Scanning…'; });
         try {
             await fetch('/api/scan', { method: 'POST' });
-            const poll = setInterval(() => {
-                this.refreshScanResults();
-                this.refreshLogs();
-            }, 1500);
-            setTimeout(() => {
-                clearInterval(poll);
-                this.refreshScanResults();
-                this.refreshLogs();
-                if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Scan System'; }
-            }, 8000);
-        } catch(e) {
-            if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Scan System'; }
+        } catch (e) {
+            this.showNotification('Scan could not start', 'error');
+            restore();
+            return;
         }
+        const started = Date.now();
+        const bar = document.getElementById('clean-progress-bar');
+        const text = document.getElementById('clean-status-text');
+        if (this._scanPoller) clearInterval(this._scanPoller);
+        this._scanPoller = setInterval(async () => {
+            let d;
+            try { d = await (await fetch('/api/scan-results')).json(); } catch (e) { return; }
+            if (d.scanning && Date.now() - started < 30 * 60 * 1000) {
+                if (bar) bar.style.width = (d.progress || 0) + '%';
+                if (text) text.textContent = `${d.current || 'Scanning…'} ${d.progress || 0}%`;
+                return;
+            }
+            clearInterval(this._scanPoller);
+            this._scanPoller = null;
+            if (bar) bar.style.width = '100%';
+            if (text) text.textContent = `Scan complete — ${d.total_size_fmt || '0 B'} in ` +
+                `${(d.total_files || 0).toLocaleString()} file(s) can be cleaned`;
+            this.refreshScanResults();
+            this.refreshLogs();
+            restore();
+            this.showNotification(`Scan complete — ${d.total_size_fmt || '0 B'} found`, 'success');
+        }, 700);
     },
 
     async startClean() {
         const btn = document.getElementById('btn-clean');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Cleaning...'; }
+        // Confirm what will go: only the switched-on categories, permanently.
+        let cats = [];
         try {
-            await fetch('/api/clean', { method: 'POST' });
-            const check = setInterval(() => {
-                this.refreshCleanStatus();
-                this.refreshLogs();
-            }, 1000);
-            setTimeout(() => {
-                clearInterval(check);
-                this.refreshScanResults();
-                this.refreshCleanStatus();
-                this.showCleanupResult('clean-status-text');
-                if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F9F9; Clean Now'; }
-            }, 15000);
-        } catch(e) {
-            if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F9F9; Clean Now'; }
+            const t = await (await fetch('/api/clean-targets')).json();
+            cats = Object.values(t).filter(c => c.enabled).map(c => c.label);
+        } catch (e) {}
+        if (!cats.length) {
+            this.showNotification('No categories are switched on — turn one on first', 'warning');
+            return;
+        }
+        if (!confirm(`Clean these ${cats.length} categories?\n\n  • ${cats.join('\n  • ')}\n\n` +
+                     `These are temporary and cache files. They are deleted permanently ` +
+                     `(Windows and your apps recreate them as needed). Files in use by a ` +
+                     `running program are skipped.`)) return;
+
+        const restore = () => { if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F9F9; Clean Now'; } };
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Cleaning…'; }
+        const result = document.getElementById('clean-result');
+        if (result) result.innerHTML = '';
+        try {
+            const res = await fetch('/api/clean', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: true })
+            });
+            const data = await res.json();
+            if (!res.ok || data.status === 'error') {
+                this.showNotification(data.message || 'Clean could not start', 'error');
+                restore();
+                return;
+            }
+        } catch (e) {
+            this.showNotification('Clean could not start', 'error');
+            restore();
+            return;
+        }
+        // Poll the real backend state until it finishes — no fixed timeout.
+        const started = Date.now();
+        if (this._cleanPoller) clearInterval(this._cleanPoller);
+        this._cleanPoller = setInterval(async () => {
+            let s;
+            try { s = await (await fetch('/api/clean-status')).json(); } catch (e) { return; }
+            this._renderCleanStatus(s);
+            if (s.is_running && Date.now() - started < 60 * 60 * 1000) return;
+            clearInterval(this._cleanPoller);
+            this._cleanPoller = null;
+            restore();
+            this.refreshScanResults();
+            this.refreshLogs();
+            const n = s.items_cleaned || 0;
+            this.showNotification(s.message || 'Clean finished',
+                s.status === 'failed' ? 'error' : (n ? 'success' : 'info'));
+        }, 700);
+    },
+
+    _renderCleanStatus(s) {
+        const bar = document.getElementById('clean-progress-bar');
+        const text = document.getElementById('clean-status-text');
+        const result = document.getElementById('clean-result');
+        if (bar) bar.style.width = (s.progress || 0) + '%';
+        if (s.is_running) {
+            if (text) text.textContent =
+                `${s.current_task || 'Cleaning…'} ${s.progress || 0}% — ` +
+                `${(s.items_cleaned || 0).toLocaleString()} file(s), ` +
+                `${this.formatBytes(s.space_freed || 0)} removed so far`;
+            return;
+        }
+        if (text) text.textContent = s.status === 'failed' ? (s.message || 'Clean failed')
+                                   : (s.status === 'complete' ? 'Complete' : 'Ready to scan');
+        if (result && (s.status === 'complete' || s.status === 'failed')) {
+            result.innerHTML = this._cleanResultHtml({
+                title: 'Junk Cleaner',
+                total_count: s.items_cleaned, bytes_permanent: s.space_freed,
+                skipped: s.skipped, message: s.message, restore_point: s.restore_point,
+                rows: (s.results || []).map(r => ({
+                    label: r.label, count: r.count, bytes: r.bytes,
+                    destination: r.destination, skipped: r.skipped,
+                    note: r.count ? r.note : (r.skipped ? '' : 'Nothing here to remove')
+                }))
+            });
         }
     },
 
@@ -3591,6 +3672,77 @@ const App = {
     // Show the summary right after ``anchorId``, creating the host once.
     // Lets every destructive action, including the older cleaner pages,
     // reuse the same panel instead of only a toast.
+    // ── Shared clean progress + result components (Junk Cleaner, Deep Clean,
+    //    and the one-click Optimize all render through these) ──────────────
+    _progressHtml(label, pct, detail) {
+        const p = Math.max(0, Math.min(100, Number(pct) || 0));
+        return `
+            <div class="op-progress" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100">
+                <div class="op-progress-head">
+                    <span class="op-progress-label"><span class="spinner"></span> ${escapeHtml(label || 'Working…')}</span>
+                    <span class="op-progress-pct">${p}%</span>
+                </div>
+                <div class="op-bar"><div class="op-fill" style="width:${p}%"></div></div>
+                ${detail ? `<div class="op-progress-detail">${escapeHtml(detail)}</div>` : ''}
+            </div>`;
+    },
+
+    _destLabel(d) {
+        return d === 'permanent' ? 'Permanently deleted'
+             : d === 'recycle_bin' ? '♻ Recycle Bin (restorable)'
+             : '—';
+    },
+
+    // r: {title, total_count, bytes_permanent, bytes_recycled, skipped, message,
+    //     rows:[{label,count,bytes,destination,skipped,note,error}], restore_point, empty}
+    _cleanResultHtml(r) {
+        const rows = r.rows || [];
+        const total = (Number(r.bytes_permanent) || 0) + (Number(r.bytes_recycled) || 0);
+        const count = Number(r.total_count) || 0;
+        const rp = r.restore_point || {};
+        const tone = count ? 'ok' : (r.skipped ? 'warn' : 'idle');
+        const headline = count
+            ? `Removed ${this._fmtBytes(total)} across ${count.toLocaleString()} ${r.unit || 'file'}(s)`
+            : (r.skipped ? 'Nothing could be removed' : 'Nothing to clean — already tidy');
+        const split = [];
+        if (r.bytes_permanent) split.push(`${this._fmtBytes(r.bytes_permanent)} permanently deleted (disk space freed now)`);
+        if (r.bytes_recycled) split.push(`${this._fmtBytes(r.bytes_recycled)} moved to the Recycle Bin (space is freed when you empty it; restorable until then)`);
+        const rowHtml = rows.map(x => `
+            <div class="result-row">
+                <div class="result-row-main">
+                    <div class="result-row-label">${escapeHtml(x.label || '')}</div>
+                    ${x.note ? `<div class="result-row-note">${escapeHtml(x.note)}</div>` : ''}
+                    ${x.skipped ? `<div class="result-row-warn">${Number(x.skipped).toLocaleString()} skipped — in use by a running program</div>` : ''}
+                    ${x.error ? `<div class="result-row-err">${escapeHtml(x.error)}</div>` : ''}
+                </div>
+                <div class="result-row-nums">
+                    <div class="result-row-bytes">${escapeHtml(this._fmtBytes(x.bytes || 0))}</div>
+                    <div class="result-row-count">${Number(x.count || 0).toLocaleString()} ${r.unit || 'file'}(s) · ${escapeHtml(this._destLabel(x.count ? x.destination : ''))}</div>
+                </div>
+            </div>`).join('');
+        return `
+            <div class="result-panel result-${tone}">
+                <div class="result-head">
+                    <div class="result-title">${tone === 'ok' ? '✓' : tone === 'warn' ? '⚠' : '✓'} ${escapeHtml(r.title ? r.title + ' — ' : '')}${escapeHtml(headline)}</div>
+                    ${split.length ? `<div class="result-split">${split.map(escapeHtml).join('<br>')}</div>` : ''}
+                    ${r.message && !count ? `<div class="result-split">${escapeHtml(r.message)}</div>` : ''}
+                    ${count && r.skipped ? `<div class="result-row-warn">${Number(r.skipped).toLocaleString()} item(s) skipped because a running program is using them — close it and clean again.</div>` : ''}
+                    <div class="result-meta">Restore point: ${rp.created ? 'created' : escapeHtml(rp.message || 'not created')}</div>
+                    <div class="result-actions">
+                        <button class="btn btn-outline btn-sm" onclick="App.openActivityLog()">&#x1F4DC; Open activity log</button>
+                    </div>
+                </div>
+                ${rowHtml}
+            </div>`;
+    },
+
+    openActivityLog() {
+        this.showPage('deepclean');
+        this.refreshActivityHistory();
+        setTimeout(() => document.getElementById('activity-history')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+    },
+
     async showCleanupResult(anchorId) {
         const anchor = document.getElementById(anchorId);
         if (!anchor) return;
@@ -4870,11 +5022,9 @@ const App = {
                 const data = await res.json();
                 const prog = document.getElementById('deepclean-progress');
                 if (data.status === 'running') {
-                    prog.innerHTML = `
-                        <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent-cyan);margin-bottom:6px;">
-                            ${escapeHtml(data.current || 'Working…')} — ${data.progress || 0}%
-                        </div>
-                        <div class="progress-bar"><div class="progress-fill" style="width:${data.progress || 0}%"></div></div>`;
+                    prog.innerHTML = this._progressHtml(
+                        data.current ? `Cleaning: ${data.current}…` : 'Creating restore point…',
+                        data.progress || 0);
                     return;
                 }
                 clearInterval(this._deepcleanPoller);
@@ -4921,33 +5071,27 @@ const App = {
         el.style.display = 'block';
         const results = data.results || [];
         const rp = data.restore_point || {};
-        const rows = results.map(r => `
-            <div style="display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border-color);">
-                <div style="flex:1;min-width:0;">
-                    <div style="font-weight:600;font-size:12px;">${escapeHtml(r.label)}</div>
-                    ${r.note ? `<div style="font-size:10px;color:var(--text-muted);margin-top:3px;font-family:'JetBrains Mono',monospace;">${escapeHtml(r.note)}</div>` : ''}
-                    ${(r.blocked && r.blocked.length) ? `<div style="font-size:10px;color:var(--accent-yellow);margin-top:3px;">${r.blocked.length} item(s) skipped by safety rules</div>` : ''}
-                    ${(r.errors && r.errors.length) ? `<div style="font-size:10px;color:var(--accent-red);margin-top:3px;">${escapeHtml(r.errors[0].error || '')}</div>` : ''}
-                </div>
-                <div style="text-align:right;white-space:nowrap;">
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent-green);">${escapeHtml(this._fmtBytes(r.bytes))}</div>
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${r.count || 0} item(s)</div>
-                </div>
-            </div>`).join('');
-
-        el.innerHTML = `
-            <div style="padding:14px 16px;background:rgba(16,185,129,0.07);border:1px solid rgba(16,185,129,0.25);border-radius:8px;margin-bottom:12px;">
-                <div style="font-weight:600;color:var(--accent-green);">✓ Deep Clean complete — ${escapeHtml(data.bytes_freed_fmt || '0 B')} reclaimed</div>
-                <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;font-family:'JetBrains Mono',monospace;">
-                    Restore point: ${rp.created ? 'created' : escapeHtml(rp.message || 'not created')}<br>
-                    Removed files are in the Recycle Bin and can be restored.
-                </div>
-            </div>
-            ${rows}
-            <div id="deepclean-activity" style="display:none;margin-top:14px;"></div>`;
+        const sum = data.summary || {};
+        el.innerHTML = this._cleanResultHtml({
+            title: 'Deep Clean', unit: 'item',
+            total_count: sum.count || 0,
+            bytes_permanent: sum.bytes_permanent || 0,
+            bytes_recycled: sum.bytes_recycled || 0,
+            skipped: sum.in_use || 0,
+            message: data.message,
+            restore_point: rp,
+            rows: results.map(r => ({
+                label: r.label, count: r.count, bytes: r.bytes,
+                destination: r.destination, skipped: r.in_use || 0,
+                note: r.note || ((r.blocked && r.blocked.length)
+                    ? `${r.blocked.length} item(s) skipped by safety rules` : ''),
+                error: (!r.in_use && r.errors && r.errors.length) ? (r.errors[0].error || '') : ''
+            }))
+        }) + `<div id="deepclean-activity" style="display:none;margin-top:14px;"></div>`;
         // The full record of what just happened, with the download control.
         this.renderActivitySummary('deepclean-activity');
-        this.showNotification(`Deep Clean complete — ${data.bytes_freed_fmt || '0 B'} reclaimed`, 'success');
+        this.showNotification(data.message || 'Deep Clean finished',
+            (sum.count || 0) ? 'success' : 'info');
         this.refreshLogs();
     },
 };

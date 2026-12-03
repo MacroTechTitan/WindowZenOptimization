@@ -31,6 +31,9 @@ bp = Blueprint("clean", __name__)
 
 @bp.route("/api/scan", methods=["POST"])
 def api_scan():
+    if scan_results.get("scanning"):
+        return jsonify({"status": "already_running"})
+    scan_results.update({"scanning": True, "progress": 0, "current": "Starting…"})
     thread = threading.Thread(target=run_system_scan, daemon=True)
     thread.start()
     return jsonify({"status": "scanning"})
@@ -38,8 +41,18 @@ def api_scan():
 
 @bp.route("/api/clean", methods=["POST"])
 def api_clean():
+    """Permanently deletes the enabled temp/cache categories — so, like every
+    destructive action, it needs the user's explicit confirm."""
+    data = request.get_json(silent=True) or {}
+    if not data.get("confirm"):
+        return jsonify({"status": "error", "requires": "confirm",
+                        "message": "Explicit confirmation required: send confirm=true."}), 400
     if cleaning_status["is_running"]:
         return jsonify({"status": "already_running"})
+    # Mark running before the thread starts so the first poll can't read the
+    # previous run's "complete".
+    cleaning_status.update({"is_running": True, "status": "running", "progress": 0,
+                            "current_task": "Starting…"})
     thread = threading.Thread(target=run_system_clean, daemon=True)
     thread.start()
     return jsonify({"status": "cleaning"})
@@ -54,6 +67,9 @@ def api_scan_results():
         "total_size_fmt": format_bytes(scan_results["total_size"]),
         "categories": scan_results["categories"],
         "registry_issues": scan_results.get("registry_issues", 0),
+        "scanning": scan_results.get("scanning", False),
+        "progress": scan_results.get("progress", 0),
+        "current": scan_results.get("current", ""),
     }
     return jsonify(flat)
 

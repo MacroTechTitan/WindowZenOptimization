@@ -313,13 +313,25 @@ def scan_target(key, target):
     return total_count, total_size
 
 
-def clean_target(key, target):
+def clean_target(key, target, stats=None, on_progress=None):
+    """Delete this target's files. Returns (count, bytes) ACTUALLY removed.
+
+    ``stats`` (optional dict) receives "skipped" — files that could not be
+    removed, almost always because a running program holds them open — so
+    the result can say so instead of looking like a silent failure.
+    ``on_progress(count, bytes)`` is called as files go, for the live bar.
+    """
     paths = target["paths_fn"]()
     cleaned_count = 0
     cleaned_size = 0
+    skipped = 0
+    if stats is None:
+        stats = {}
+    stats.setdefault("skipped", 0)
 
     if target.get("special") == "recycle_bin":
         if IS_WINDOWS:
+            before_count, before_size = scan_target(key, target)
             try:
                 subprocess.run(
                     ["powershell", "-Command",
@@ -327,9 +339,14 @@ def clean_target(key, target):
                     capture_output=True, timeout=30,
                     creationflags=_WIN_NO_WINDOW
                 )
-                log_activity("Recycle Bin emptied", "SUCCESS")
             except Exception as e:
                 log_activity(f"Could not empty Recycle Bin: {e}", "WARN")
+            # Measured before and after — the bin's own report, not a guess.
+            after_count, after_size = scan_target(key, target)
+            cleaned_count = max(0, before_count - after_count)
+            cleaned_size = max(0, before_size - after_size)
+            stats["skipped"] = after_count
+            log_activity(f"Recycle Bin: {cleaned_count} item(s) emptied", "SUCCESS")
         return cleaned_count, cleaned_size
 
     file_patterns = target.get("file_patterns")
@@ -358,7 +375,7 @@ def clean_target(key, target):
                     except PermanentDeleteRefused:
                         refused += 1
                     except (OSError, PermissionError):
-                        pass
+                        skipped += 1
         else:
             for dirpath, dirnames, filenames in os.walk(path, topdown=False):
                 for f in filenames:
@@ -368,10 +385,13 @@ def clean_target(key, target):
                         if deleted:
                             cleaned_size += fsize
                             cleaned_count += 1
+                            if on_progress and cleaned_count % 200 == 0:
+                                on_progress(cleaned_count, cleaned_size)
                     except PermanentDeleteRefused:
                         refused += 1
                     except (OSError, PermissionError):
-                        pass
+                        # In use by a running program, or access denied.
+                        skipped += 1
                 for d in dirnames:
                     dp = os.path.join(dirpath, d)
                     try:
@@ -386,6 +406,8 @@ def clean_target(key, target):
     if refused:
         log_activity(f"Clean '{key}': {refused} entry(ies) refused — outside the "
                      f"declared system clean-target roots", "WARN")
+    stats["skipped"] = skipped
+    stats["refused"] = refused
 
     return cleaned_count, cleaned_size
 

@@ -255,12 +255,18 @@ def _empty_recycle_bin():
     log_activity(f"Emptying Recycle Bin — {count} item(s), {format_bytes(size)} "
                  f"(permanent, user-selected)", "WARN")
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                        "Clear-RecycleBin -Force -ErrorAction Stop"],
-                       capture_output=True, text=True, timeout=300,
-                       creationflags=_WIN_NO_WINDOW)
-        log_activity(f"Recycle Bin emptied — {format_bytes(size)} reclaimed", "SUCCESS")
-        return {"bytes": size, "count": count, "note": "Recycle Bin emptied."}
+        proc = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                               "Clear-RecycleBin -Force -ErrorAction Stop"],
+                              capture_output=True, text=True, timeout=300,
+                              creationflags=_WIN_NO_WINDOW)
+        # Report what actually left the bin, measured, not what was in it.
+        after_count, after_size = recycle_bin_size()
+        freed, removed = max(0, size - after_size), max(0, count - after_count)
+        note = ("Recycle Bin emptied." if not after_count else
+                f"Recycle Bin partly emptied — {after_count} item(s) remain"
+                + (f" ({(proc.stderr or '').strip()[:200]})" if proc.returncode else "") + ".")
+        log_activity(f"Recycle Bin: {removed} item(s), {format_bytes(freed)} removed", "SUCCESS")
+        return {"bytes": freed, "count": removed, "note": note}
     except Exception as e:
         log_activity(f"Could not empty Recycle Bin: {e}", "ERROR")
         return {"bytes": 0, "count": 0, "note": f"Failed: {e}"}
@@ -487,7 +493,7 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
             "status": "running", "current": "", "progress": 0, "results": [],
             "bytes_freed": 0, "message": "",
             "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "completed_at": None, "restore_point": None,
+            "completed_at": None, "restore_point": None, "summary": None, "log_id": "",
         })
 
     selected = [k for k in (keys or []) if k in DEEPCLEAN_TARGETS]
@@ -549,7 +555,7 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
 
         if mode == "recycle_bin":
             r = _empty_recycle_bin()
-            entry.update(bytes=r["bytes"], count=r["count"], note=r["note"])
+            entry.update(bytes=r["bytes"], count=r["count"], note=r["note"], permanent=True)
             results.append(entry)
             total_freed += r["bytes"]
             # Emptying the bin is permanent by definition and reports no
@@ -646,14 +652,20 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
                      f"{format_bytes(planned_bytes)} before", "INFO")
 
         r = send_to_recycle_bin(safe_paths, allow_permanent=allow_permanent,
-                                total_bytes=planned_bytes)
-        entry["bytes"] = r["bytes"] if r["recycled"] else 0
+                                total_bytes=planned_bytes, sizes=planned_sizes)
+        # Bytes and count come from what actually left the disk, not the plan.
+        entry["bytes"] = r["bytes"]
         entry["count"] = len(r["recycled"])
+        entry["planned_bytes"] = planned_bytes
+        entry["in_use"] = r.get("in_use", 0)
         entry["blocked"].extend(r["blocked"])
         entry["errors"] = r["errors"]
         entry["permanent"] = r["permanent"]
         if r["message"]:
             entry["note"] = r["message"]
+        elif entry["in_use"]:
+            entry["note"] = (f"{entry['in_use']} item(s) skipped — in use by a running "
+                             f"program. Close it and clean again to remove them.")
 
         activity_log.add_section(
             op, target["label"], key=key, count=entry["count"],
@@ -688,13 +700,51 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
         _service("start", svc)
         log_activity(f"Deep Clean: restarted {svc} during cleanup", "INFO")
 
+    summary = summarize_results(results)
     with _lock:
         deepclean_state.update({
             "status": "complete", "current": "", "progress": 100,
             "results": results, "bytes_freed": total_freed,
             "completed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "message": f"Reclaimed {format_bytes(total_freed)}.",
+            "message": summary["message"], "summary": summary,
+            "log_id": (op or {}).get("id", ""),
         })
-    activity_log.finish(op, message=f"Reclaimed {format_bytes(total_freed)}.")
-    log_activity(f"Deep Clean complete — {format_bytes(total_freed)} reclaimed", "SUCCESS")
+    activity_log.finish(op, message=summary["message"])
+    log_activity(f"Deep Clean complete — {summary['message']}", "SUCCESS")
     return dict(deepclean_state)
+
+
+def summarize_results(results):
+    """Honest totals for the result panel, from what each target REALLY did.
+
+    Recycled bytes are reported separately: moving a file to the Recycle Bin
+    does not free disk space until the bin is emptied, so it is never called
+    "freed".
+    """
+    for e in results:
+        if "destination" not in e:
+            e["destination"] = ("permanent" if e.get("permanent") else
+                                "recycle_bin" if e.get("count") else "none")
+    count = sum(int(e.get("count") or 0) for e in results)
+    recycled = sum(int(e.get("bytes") or 0) for e in results if e["destination"] == "recycle_bin")
+    permanent = sum(int(e.get("bytes") or 0) for e in results if e["destination"] == "permanent")
+    in_use = sum(int(e.get("in_use") or 0) for e in results)
+    errors = sum(len(e.get("errors") or []) for e in results)
+    parts = []
+    if permanent:
+        parts.append(f"{format_bytes(permanent)} freed (permanently deleted)")
+    if recycled:
+        parts.append(f"{format_bytes(recycled)} moved to the Recycle Bin — the space is "
+                     f"released when you empty the Recycle Bin")
+    if count or parts:
+        message = f"Removed {count:,} item(s): " + "; ".join(parts or ["0 B"]) + "."
+    elif in_use or errors:
+        message = (f"Nothing could be removed — {in_use or errors} item(s) are in use or "
+                   f"access was denied. Close the programs using them and try again.")
+    else:
+        message = "Nothing to clean — the selected areas are already tidy."
+    if count and in_use:
+        message += f" {in_use} item(s) were skipped because they are in use."
+    return {"count": count, "bytes_recycled": recycled, "bytes_permanent": permanent,
+            "bytes_total": recycled + permanent, "in_use": in_use, "errors": errors,
+            "message": message}

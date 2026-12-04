@@ -3031,13 +3031,11 @@ const App = {
     },
 
     _riskChip(risk) {
-        const map = {
-            safe:    ['var(--accent-green)',  'rgba(16,185,129,0.12)',  'SAFE'],
-            caution: ['var(--accent-yellow)', 'rgba(245,158,11,0.12)',  'CAUTION'],
-            high:    ['var(--accent-red)',    'rgba(239,68,68,0.12)',   'HIGH RISK'],
-        };
-        const [color, bg, label] = map[risk] || map.safe;
-        return `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:${bg};color:${color};white-space:nowrap;">${label}</span>`;
+        // One chip language app-wide (same classes as the Optimize list).
+        const map = { safe: ['chip-safe', 'Safe'], caution: ['chip-review', 'Caution'],
+                      high: ['chip-caution', 'High risk'] };
+        const [cls, label] = map[risk] || map.safe;
+        return `<span class="chip ${cls}">${label}</span>`;
     },
 
     // ══════════════════════════════════════════════════════════
@@ -5091,7 +5089,7 @@ const App = {
             const data = await res.json();
             this.renderDeepcleanReport({
                 targets: (data.targets || []).map(t => ({ ...t, bytes: 0, count: 0, note: '' })),
-                total_fmt: '—', last_scan: 'not scanned yet', platform_supported: true
+                total_fmt: '—', last_scan: '', unscanned: true, platform_supported: true
             });
             const applyBtn = document.getElementById('btn-deepclean-apply');
             if (applyBtn) applyBtn.disabled = true;   // Step 2 needs a report first
@@ -5157,7 +5155,7 @@ const App = {
                     <div style="font-size:24px;font-weight:600;">${targets.length}</div>
                 </div>
                 <div style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">
-                    Scanned ${escapeHtml(data.last_scan || '—')}${data.platform_supported ? '' : ' — PREVIEW MODE (non-Windows)'}
+                    ${data.unscanned ? 'Not scanned yet — press Step 1 to measure each target' : `Scanned ${escapeHtml(data.last_scan || '—')}`}${data.platform_supported ? '' : ' — PREVIEW MODE (non-Windows)'}
                 </div>
             </div>`;
 
@@ -5171,18 +5169,19 @@ const App = {
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                         <span style="font-weight:600;">${escapeHtml(t.label)}</span>
                         ${this._riskChip(t.risk)}
-                        ${t.report_only ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(156,163,175,0.15);color:var(--text-muted);">REPORT ONLY</span>` : ''}
-                        ${!t.default_on && !t.report_only ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(156,163,175,0.15);color:var(--text-muted);">OPT-IN</span>` : ''}
-                        ${t.permanent ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(239,68,68,0.15);color:var(--accent-red);">PERMANENT — NOT RECYCLED</span>` : ''}
-                        ${t.mode === 'command' ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(6,182,212,0.15);color:var(--accent-cyan);">RUNS A COMMAND</span>` : ''}
-                        ${t.mode === 'cleanmgr' ? `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(6,182,212,0.15);color:var(--accent-cyan);">WINDOWS DISK CLEANUP</span>` : ''}
+                        ${t.report_only ? `<span class="chip">Report only</span>` : ''}
+                        ${!t.default_on && !t.report_only ? `<span class="chip">Opt-in</span>` : ''}
+                        ${t.regenerable ? `<span class="chip chip-safe" title="Deleted permanently inside the allowlist — apps and Windows recreate these">Freed now · regenerates</span>`
+                          : t.permanent ? `<span class="chip chip-caution">Permanent — not recycled</span>` : ''}
+                        ${t.mode === 'command' ? `<span class="chip chip-info">Runs a command</span>` : ''}
+                        ${t.mode === 'cleanmgr' ? `<span class="chip chip-info">Windows disk cleanup</span>` : ''}
                     </div>
                     <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;line-height:1.6;">${escapeHtml(t.description)}</div>
                     ${t.note ? `<div style="font-size:10px;color:var(--text-muted);margin-top:4px;font-family:'JetBrains Mono',monospace;">${escapeHtml(t.note)}</div>` : ''}
                 </div>
                 <div style="text-align:right;white-space:nowrap;">
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--accent-cyan);">${escapeHtml(this._fmtBytes(t.bytes))}</div>
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${t.count} item(s)</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--accent-cyan);">${data.unscanned ? '—' : escapeHtml(this._fmtBytes(t.bytes))}</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${data.unscanned ? 'not measured' : `${t.count} item(s)`}</div>
                 </div>
             </div>`;
         }).join('');

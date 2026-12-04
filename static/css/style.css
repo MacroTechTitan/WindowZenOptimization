@@ -1650,3 +1650,46 @@ button, .btn, [role="button"] { cursor: pointer; -webkit-tap-highlight-color: tr
     .finding-side { grid-column: 2; justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ── v1.4 Group 4: one component language, tighter rhythm ── */
+/* Pages are a flex column with a 20px gap; inline bottom margins on direct
+   children doubled that. The gap alone sets the rhythm now. */
+.page.active > .panel, .page.active > .hero-optimize, .page.active > .dash-ad-card,
+.page.active > .split-view, .page.active > .metrics-grid { margin-bottom: 0 !important; }
+.hero-optimize { margin-bottom: 0; }
+.panel { transition: border-color .2s ease, box-shadow .2s ease; }
+.panel:hover { border-color: #33405a; }
+.panel-header { flex-wrap: wrap; gap: 10px 12px; min-height: 58px; }
+.panel-header .btn-group { flex-wrap: wrap; }
+.panel-title { letter-spacing: .2px; }
+.metric-card { transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.metric-label { letter-spacing: 1.5px; }
+.chip-info { color: var(--accent-cyan); border-color: rgba(6,182,212,.45); background: rgba(6,182,212,.08); }
+.chip { display: inline-flex; align-items: center; line-height: 1.4; }
+.skeleton-list .sk-line { display: block; }
+.metric-sub .skeleton { display: inline-block; vertical-align: middle; }
+/* Secondary dashboard actions defer to the hero's primary pair. */
+#page-dashboard .panel-header .btn-primary:not(.btn-lg) {
+    background: transparent; border: 1px solid rgba(59,130,246,.55); color: var(--accent-blue);
+}
+#page-dashboard .panel-header .btn-primary:not(.btn-lg):hover:not(:disabled) {
+    background: rgba(59,130,246,.12); filter: none;
+}
+@media (max-width: 720px) {
+    .main-content { padding: 14px 16px; }
+    .panel-header { padding: 14px 16px; }
+    .panel-body { padding: 16px; }
+}
+/* A 1fr track never shrinks below its content's min width, which pushed
+   narrow windows into horizontal scroll. minmax(0,1fr) lets it shrink. */
+.app-container { grid-template-columns: 260px minmax(0, 1fr); }
+.main-content { min-width: 0; }
+@media (max-width: 768px) {
+    .app-container { grid-template-columns: minmax(0, 1fr); }
+    .top-bar { flex-wrap: wrap; gap: 8px; }
+    .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .metrics-grid { grid-template-columns: minmax(0, 1fr); }
+    .hero-title { font-size: 19px; }
+}

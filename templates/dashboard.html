@@ -316,7 +316,7 @@
                             <span class="metric-icon">&#x1F4BB;</span>
                         </div>
                         <div class="metric-value blue" id="cpu-value">0%</div>
-                        <div class="metric-sub" id="cpu-sub">Loading...</div>
+                        <div class="metric-sub" id="cpu-sub"><span class="skeleton sk-line" style="width:60%;height:10px;" aria-label="Loading"></span></div>
                         <div class="progress-bar-container">
                             <div class="progress-bar blue" id="cpu-bar" style="width: 0%"></div>
                         </div>
@@ -328,7 +328,7 @@
                             <span class="metric-icon">&#x1F9E0;</span>
                         </div>
                         <div class="metric-value green" id="mem-value">0%</div>
-                        <div class="metric-sub" id="mem-sub">Loading...</div>
+                        <div class="metric-sub" id="mem-sub"><span class="skeleton sk-line" style="width:60%;height:10px;" aria-label="Loading"></span></div>
                         <div class="progress-bar-container">
                             <div class="progress-bar green" id="mem-bar" style="width: 0%"></div>
                         </div>
@@ -340,7 +340,7 @@
                             <span class="metric-icon">&#x1F4BE;</span>
                         </div>
                         <div class="metric-value purple" id="disk-value">0%</div>
-                        <div class="metric-sub" id="disk-sub">Loading...</div>
+                        <div class="metric-sub" id="disk-sub"><span class="skeleton sk-line" style="width:60%;height:10px;" aria-label="Loading"></span></div>
                         <div class="progress-bar-container">
                             <div class="progress-bar purple" id="disk-bar" style="width: 0%"></div>
                         </div>
@@ -373,7 +373,7 @@
                                 <span class="mem">RAM %</span>
                             </div>
                             <div id="top5-process-list">
-                                <div style="text-align: center; color: var(--text-muted); padding: 8px; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Loading...</div>
+                                <div class="skeleton-list" aria-label="Loading"><div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div><div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div><div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div><div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div><div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div></div>
                             </div>
                         </div>
                     </div>
@@ -416,7 +416,7 @@
                             <div>
                                 <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-muted); margin-bottom:10px; letter-spacing:1px;">DIAGNOSTICS &amp; RECOMMENDATIONS</div>
                                 <div id="health-recommendations" style="display:flex; flex-direction:column; gap:8px;">
-                                    <div style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Analyzing system...</div>
+                                    <div class="skeleton-list" aria-label="Analyzing system"><span class="skeleton sk-line" style="width:100%;height:34px;"></span><span class="skeleton sk-line" style="width:100%;height:34px;"></span><span class="skeleton sk-line" style="width:100%;height:34px;"></span></div>
                                 </div>
                             </div>
                         </div>
@@ -496,8 +496,9 @@
                             <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-secondary); line-height:1.9;">
                                 &#x1F6E1; <strong style="color:var(--accent-cyan);">Safety</strong> &mdash;
                                 Scanning changes nothing. Cleaning is a separate action you confirm.
-                                Removals go to the <strong>Recycle Bin</strong> (not a permanent delete), a
-                                <strong>System Restore point</strong> is created before the batch, and
+                                Temp and cache files that regenerate are <strong>deleted permanently</strong> inside an
+                                allowlist, so the space is freed right away (files in use are skipped); everything else
+                                goes to the <strong>Recycle Bin</strong>. A <strong>System Restore point</strong> is created before the batch, and
                                 <strong>C:\Windows</strong>, <strong>Program Files</strong> and
                                 <strong>cloud-sync folders</strong> are excluded.
                             </div>
@@ -564,7 +565,7 @@
                             <div>
                                 <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);margin-bottom:6px;">FOLDERS TO SCAN</div>
                                 <div id="largefiles-roots" style="display:grid;gap:6px;">
-                                    <span style="color:var(--text-muted);font-size:12px;">Loading…</span>
+                                    <span class="skeleton sk-line" style="width:180px;height:12px;" aria-label="Loading"></span>
                                 </div>
                                 <div style="display:flex;gap:6px;align-items:center;margin-top:10px;">
                                     <input type="text" id="largefiles-custom-path" placeholder="Or scan another folder&hellip;  D:\Projects"
@@ -632,7 +633,7 @@
                         <div style="margin-bottom:16px;">
                             <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);margin-bottom:6px;">FOLDERS TO SCAN</div>
                             <div id="duplicates-roots" style="display:grid;gap:6px;">
-                                <span style="color:var(--text-muted);font-size:12px;">Loading…</span>
+                                <span class="skeleton sk-line" style="width:180px;height:12px;" aria-label="Loading"></span>
                             </div>
                             <div style="display:flex;gap:6px;align-items:center;margin-top:10px;">
                                 <input type="text" id="duplicates-custom-path" placeholder="Or scan another folder&hellip;  D:\FL Studio"
@@ -723,7 +724,7 @@
                         <div style="margin-bottom:16px;">
                             <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);margin-bottom:6px;">FOLDERS TO SCAN</div>
                             <div id="zerolength-roots" style="display:grid;gap:6px;">
-                                <span style="color:var(--text-muted);font-size:12px;">Loading…</span>
+                                <span class="skeleton sk-line" style="width:180px;height:12px;" aria-label="Loading"></span>
                             </div>
                             <div style="display:flex;gap:6px;align-items:center;margin-top:10px;">
                                 <input type="text" id="zerolength-custom-path" placeholder="Or scan another folder&hellip;  D:\Projects"

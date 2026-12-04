@@ -5476,6 +5476,7 @@ const Interact = {
     },
 
     install(app) {
+        if (typeof document === 'undefined' || typeof window === 'undefined') return;
         document.addEventListener('click', e => this.capture(e), true);
         document.addEventListener('change', e => this.capture(e), true);
         for (const name of Object.keys(app)) {
@@ -5485,10 +5486,13 @@ const Interact = {
         }
         const notify = app.showNotification;
         app.showNotification = function (...a) { Interact.toasts++; return notify.apply(this, a); };
-        const nativeConfirm = window.confirm.bind(window);
-        window.confirm = msg => { const ok = nativeConfirm(msg); if (!ok) Interact.cancels++; return ok; };
+        if (typeof window.confirm === 'function') {
+            const nativeConfirm = window.confirm.bind(window);
+            window.confirm = msg => { const ok = nativeConfirm(msg); if (!ok) Interact.cancels++; return ok; };
+        }
         // Count failed requests while an action is in flight, so a silent
         // failure is never reported as "finished".
+        if (typeof window.fetch !== 'function') return;
         const nativeFetch = window.fetch.bind(window);
         window.fetch = async (...a) => {
             const res = await nativeFetch(...a);

@@ -74,9 +74,20 @@ def _clean_message(removed, freed, skipped):
     return "Nothing to clean — already tidy."
 
 
-def run_system_clean():
+def scheduled_targets(targets):
+    """What an UNATTENDED run may touch: regenerable temp/cache targets only.
+    Never the Recycle Bin (those are the user's deleted files), never the
+    caution targets (Windows.old, update payloads)."""
+    return {k: v for k, v in targets.items()
+            if v.get("safe_level", "safe") == "safe" and v.get("special") != "recycle_bin"}
+
+
+def run_system_clean(scheduled=False):
     """Clean every enabled target. cleaning_status is the live progress and
-    the final, honest result: counts and bytes are what was really deleted."""
+    the final, honest result: counts and bytes are what was really deleted.
+
+    ``scheduled=True`` (the opt-in daily auto-clean) restricts the run to
+    scheduled_targets(): allowlisted regenerable caches, never user files."""
     cleaning_status.update({
         "is_running": True, "status": "running", "progress": 0,
         "items_cleaned": 0, "space_freed": 0, "skipped": 0, "results": [],
@@ -89,6 +100,8 @@ def run_system_clean():
     op = None
     try:
         targets = get_active_targets()
+        if scheduled:
+            targets = scheduled_targets(targets)
         enabled_targets = {k: v for k, v in targets.items()
                            if settings.get(v.get("setting", ""), False)}
         total_steps = len(enabled_targets)
@@ -104,7 +117,7 @@ def run_system_clean():
         # Record-only: the clean below is unchanged whether or not logging works.
         # These are allowlisted temp/cache targets, deleted permanently (not
         # recycled) by cleaners.targets.permanent_delete; no restore point.
-        op = activity_log.start("system_clean")
+        op = activity_log.start("scheduled_clean" if scheduled else "system_clean")
         cleaning_status["log_id"] = (op or {}).get("id", "")
 
         for i, (key, target) in enumerate(enabled_targets.items()):
@@ -169,12 +182,16 @@ def run_system_clean():
 
 def scheduled_auto_clean():
     log_activity("Scheduled auto-clean triggered", "TASK")
-    if not settings.get("auto_clean_enabled", False):
-        log_activity("Auto-clean is disabled in settings, skipping", "WARN")
+    if not (settings.get("auto_clean_enabled", False)
+            and settings.get("auto_clean_opted_in", False)):
+        log_activity("Auto-clean is off (opt-in), skipping", "INFO")
+        return
+    if cleaning_status.get("is_running"):
+        log_activity("Auto-clean skipped — a clean is already running", "INFO")
         return
     run_system_scan()
     time.sleep(1)
-    run_system_clean()
+    run_system_clean(scheduled=True)
     log_activity("Scheduled auto-clean completed", "SUCCESS")
 
 
@@ -188,7 +205,7 @@ def setup_scheduler():
     except Exception:
         pass
 
-    if settings.get("auto_clean_enabled", False):
+    if settings.get("auto_clean_enabled", False) and settings.get("auto_clean_opted_in", False):
         clean_time = settings.get("auto_clean_time", "17:00")
         hour, minute = clean_time.split(":")
         scheduler.add_job(

@@ -8,7 +8,11 @@ ANALYTICS_FILE = "analytics.json"
 _analytics_lock = threading.Lock()
 
 DEFAULT_SETTINGS = {
-    "auto_clean_enabled": True,
+    # Scheduled auto-clean is OPT-IN (v1.4): never any unattended deletion on a
+    # fresh install. auto_clean_opted_in records that the user switched it on
+    # themselves; see load_settings for the upgrade migration.
+    "auto_clean_enabled": False,
+    "auto_clean_opted_in": False,
     "auto_clean_time": "17:00",
     "clean_temp_files": True,
     "clean_user_temp": True,
@@ -35,6 +39,11 @@ def load_settings():
             with open(SETTINGS_FILE, "r") as f:
                 saved = json.load(f)
                 merged = {**DEFAULT_SETTINGS, **saved}
+                # Before v1.4 auto-clean defaulted to ON, and saving any setting
+                # wrote that default to disk — so a saved True is not proof the
+                # user chose it. Without the explicit opt-in marker, it is off.
+                if merged.get("auto_clean_enabled") and not merged.get("auto_clean_opted_in"):
+                    merged["auto_clean_enabled"] = False
                 return merged
         except (json.JSONDecodeError, IOError):
             pass

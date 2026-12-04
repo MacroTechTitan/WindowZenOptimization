@@ -100,8 +100,14 @@ def api_settings():
     if request.method == "POST":
         data = request.get_json()
         for key, value in data.items():
-            if key in settings:
+            if key in settings and key != "auto_clean_opted_in":
                 settings[key] = value
+        if "auto_clean_enabled" in data:
+            # Only the user's own toggle can opt in to scheduled cleaning.
+            settings["auto_clean_enabled"] = bool(data["auto_clean_enabled"])
+            settings["auto_clean_opted_in"] = settings["auto_clean_enabled"]
+            log_activity("Scheduled auto-clean " + ("turned ON by the user"
+                         if settings["auto_clean_enabled"] else "turned off"), "INFO")
         save_settings()
         setup_scheduler()
         log_activity("Settings updated and applied", "SUCCESS")

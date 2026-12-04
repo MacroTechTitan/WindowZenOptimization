@@ -31,7 +31,7 @@ Three modes do NOT delete files and so are not gated that way:
     handler first, so a sagerun can never clean more than was selected.
     Bytes are the free-space change on the system drive.
 
-One mode deletes permanently, and which deleter a target uses is a property
+Two kinds of target delete permanently, and which deleter a target uses is a property
 of the TARGET, not of the caller:
   * "system_permanent" (font_cache, memory_dumps) uses permanent_delete(),
     guarded by deepclean_system_roots() — an allowlist computed from the
@@ -40,6 +40,15 @@ of the TARGET, not of the caller:
     PermanentDeleteRefused. These are system files the Recycle Bin cannot
     meaningfully hold: a 16 GB MEMORY.DMP moved to C:\\$Recycle.Bin frees
     nothing, and the font cache is regenerated on the next boot.
+
+  * "regenerable": True (v1.4 — user_temp, windows_temp, browser_caches,
+    directx_shader_cache, delivery_optimization, temporary_internet_files)
+    marks a cache that apps and Windows recreate on demand. These also go
+    through permanent_delete behind the same allowlist (their roots are
+    added to it), so the space is freed immediately instead of sitting in
+    the Recycle Bin. permanent_delete removes directories file by file and
+    reports only what really left the disk; files in use are skipped and
+    counted.
 
 Everything else — including every target that touches user-profile files,
 such as jump_lists — keeps the send_to_recycle_bin route. Sprint 3's rule
@@ -82,6 +91,13 @@ class PermanentDeleteRefused(ValueError):
     Always a caller bug — never swallow it silently upstream."""
 
 
+def is_permanent_target(target):
+    """A target is permanently deleted when it is a system-only target or a
+    declared REGENERABLE cache (temp files, browser/shader/internet caches,
+    Delivery Optimization). Everything else is recycled."""
+    return target.get("mode") == "system_permanent" or bool(target.get("regenerable"))
+
+
 def deepclean_system_roots():
     """Every root a ``system_permanent`` target may delete inside.
 
@@ -91,7 +107,7 @@ def deepclean_system_roots():
     """
     roots = []
     for key, target in DEEPCLEAN_TARGETS.items():
-        if target.get("mode") != "system_permanent":
+        if not is_permanent_target(target):
             continue
         try:
             paths = target["paths_fn"]()
@@ -125,13 +141,36 @@ def is_deepclean_system_path(path, allowlist=None):
     return False
 
 
-def permanent_delete(path, allowlist=None):
+def _is_in_use(err):
+    """True for a sharing/lock violation (a running program holds the file)."""
+    return getattr(err, "winerror", None) in (32, 33)
+
+
+def _skip(stats, path, err):
+    if stats is None:
+        return
+    if _is_in_use(err):
+        stats["in_use"] = stats.get("in_use", 0) + 1
+    else:
+        stats["denied"] = stats.get("denied", 0) + 1
+        if len(stats.setdefault("errors", [])) < 25:
+            stats["errors"].append({"path": path, "error": str(err)})
+
+
+def permanent_delete(path, allowlist=None, stats=None):
     """The ONLY permanent deleter in this module.
 
-    Refuses anything outside the system_permanent allowlist. Returns
-    (deleted, bytes_freed). Raises PermanentDeleteRefused for a disallowed
-    path — a caller bug, so it is deliberately not folded into the OSError
-    path where it would look like an ordinary per-file failure.
+    Refuses anything outside the permanent-delete allowlist. Returns
+    (deleted, bytes_freed) where bytes_freed is what REALLY left the disk:
+    a directory is removed file by file, and a file another program holds
+    open is skipped (counted in ``stats["in_use"]``), never counted as freed.
+    ``stats`` (optional dict) also receives ``files`` (files removed),
+    ``denied`` and a capped ``errors`` list.
+
+    A single file that cannot be removed raises OSError as before, so
+    callers that handle per-file failures keep working. Raises
+    PermanentDeleteRefused for a disallowed path — a caller bug, so it is
+    deliberately not folded into the OSError path.
 
     User files never reach this function: they go to
     core.safety.send_to_recycle_bin, which is recoverable.
@@ -139,15 +178,46 @@ def permanent_delete(path, allowlist=None):
     if not is_deepclean_system_path(path, allowlist):
         raise PermanentDeleteRefused(
             f"Refusing to permanently delete {path!r} — it is not inside any "
-            f"declared Deep Clean system-target root. User files must go "
+            f"declared Deep Clean permanent-delete root. User files must go "
             f"through core.safety.send_to_recycle_bin instead.")
-    if os.path.isfile(path):
-        fsize = os.path.getsize(path)
-        os.remove(path)
+    if os.path.isfile(path) or os.path.islink(path):
+        fsize = os.path.getsize(path) if os.path.isfile(path) else 0
+        try:
+            os.remove(path)
+        except OSError as e:
+            if stats is not None and _is_in_use(e):
+                stats["in_use"] = stats.get("in_use", 0) + 1
+            raise
+        if stats is not None:
+            stats["files"] = stats.get("files", 0) + 1
         return True, fsize
     if os.path.isdir(path):
-        freed = _bytes_of([path])
-        shutil.rmtree(path, ignore_errors=True)
+        freed = files = 0
+        for dirpath, dirnames, filenames in os.walk(path, topdown=False):
+            for f in filenames:
+                fp = os.path.join(dirpath, f)
+                try:
+                    fsize = os.path.getsize(fp)
+                    os.remove(fp)
+                    freed += fsize
+                    files += 1
+                except OSError as e:
+                    _skip(stats, fp, e)
+            for d in dirnames:
+                dp = os.path.join(dirpath, d)
+                try:
+                    if os.path.islink(dp):
+                        os.remove(dp)
+                    else:
+                        os.rmdir(dp)
+                except OSError:
+                    pass        # not empty: something inside was skipped
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+        if stats is not None:
+            stats["files"] = stats.get("files", 0) + files
         return True, freed
     return False, 0
 
@@ -454,28 +524,40 @@ def _apply_system_permanent(key, target, entry, log_items=None):
     log_activity(f"Deep Clean: {target['label']} — {len(safe_paths)} item(s), "
                  f"{format_bytes(planned)} before (permanent, system target)", "WARN")
 
-    freed = count = 0
+    freed = 0
+    stats = {}
     for p in safe_paths:
         try:
-            deleted, fsize = permanent_delete(p, allowlist)
-            if deleted:
-                freed += fsize
-                count += 1
-                if log_items is not None:
-                    log_items.append({"path": p, "bytes": fsize,
-                                      "action": "permanent"})
+            deleted, fsize = permanent_delete(p, allowlist, stats=stats)
+            if deleted and fsize and log_items is not None:
+                log_items.append({"path": p, "bytes": fsize, "action": "permanent"})
+            freed += fsize if deleted else 0
         except PermanentDeleteRefused as e:
             # A caller bug, not a per-file error — surface it loudly.
             entry["blocked"].append({"path": p, "reason": str(e)})
             log_activity(f"Deep Clean: {e}", "ERROR")
         except (OSError, PermissionError) as e:
-            entry["errors"].append({"path": p, "error": str(e)})
+            if not _is_in_use(e):
+                entry["errors"].append({"path": p, "error": str(e)})
 
+    count = int(stats.get("files", 0))
     entry["bytes"] = freed
     entry["count"] = count
+    entry["planned_bytes"] = planned
+    entry["in_use"] = int(stats.get("in_use", 0))
+    entry["denied"] = int(stats.get("denied", 0))
+    entry["errors"].extend(stats.get("errors", []))
     entry["permanent"] = True
-    entry["note"] = ("Deleted permanently — the Recycle Bin cannot usefully hold "
-                     "these and Windows regenerates them.")
+    entry["destination"] = "permanent"
+    note = ("Deleted permanently — these regenerate automatically, so the space is "
+            "freed right away." if target.get("regenerable") else
+            "Deleted permanently — the Recycle Bin cannot usefully hold "
+            "these and Windows regenerates them.")
+    skipped = entry["in_use"] + entry["denied"]
+    if skipped:
+        note += (f" {skipped:,} file(s) skipped — in use by a running program or "
+                 f"access denied. Close the program and clean again to remove them.")
+    entry["note"] = note
     log_activity(f"Deep Clean: {target['label']} — {format_bytes(freed)} reclaimed "
                  f"permanently from {count} item(s)", "SUCCESS")
     return entry
@@ -609,7 +691,7 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
         # Which deleter a target uses is a property of the TARGET, not of the
         # caller: system-only caches are permanently deleted behind an
         # allowlist, everything a user could want back is recycled.
-        if mode == "system_permanent":
+        if is_permanent_target(target):
             permanent_items = []
             _apply_system_permanent(key, target, entry, permanent_items)
             activity_log.add_section(

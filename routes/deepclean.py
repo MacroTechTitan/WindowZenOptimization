@@ -32,14 +32,16 @@ def api_deepclean_targets():
         "default_on": t["default_on"],
         "report_only": t.get("report_only", False),
         "mode": t.get("mode", "contents"),
-        "permanent": t.get("mode") in ("system_permanent", "cleanmgr"),
+        "permanent": (t.get("mode") in ("system_permanent", "cleanmgr")
+                      or bool(t.get("regenerable"))),
+        "regenerable": bool(t.get("regenerable")),
     } for key, t in DEEPCLEAN_TARGETS.items()]
     return jsonify({
         "targets": targets,
         "safety": {
-            "recycle_bin": ("User-profile files go to the Recycle Bin, not a permanent "
-                            "delete. System temp/cache targets are deleted permanently, "
-                            "only inside the system-target allowlist."),
+            "recycle_bin": ("Regenerable temp and cache targets are deleted permanently, "
+                            "only inside the allowlist, so the space is freed right away. "
+                            "Anything a user could want back goes to the Recycle Bin."),
             "disk_cleanup": ("Targets marked 'Windows Disk Cleanup' run Windows' own "
                              "cleanmgr handler for that category only."),
             "restore_point": "A System Restore point is created before the batch.",

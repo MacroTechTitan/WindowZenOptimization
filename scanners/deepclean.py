@@ -336,6 +336,7 @@ DEEPCLEAN_TARGETS = {
         "paths_fn": lambda: [os.environ.get(
             "TEMP", os.path.join(_localappdata(), "Temp"))],
         "mode": "contents",
+        "regenerable": True,
     },
     "windows_temp": {
         "label": "Windows Temp (C:\\Windows\\Temp)",
@@ -344,6 +345,7 @@ DEEPCLEAN_TARGETS = {
         "default_on": True,
         "paths_fn": lambda: [os.path.join(_sysroot(), "Temp")],
         "mode": "contents",
+        "regenerable": True,
     },
     "windows_update_cache": {
         "label": "Windows Update Cache",
@@ -378,6 +380,7 @@ DEEPCLEAN_TARGETS = {
                          "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization"),
         ],
         "mode": "contents",
+        "regenerable": True,
     },
     "thumbnail_icon_cache": {
         "label": "Thumbnail & Icon Cache",
@@ -440,6 +443,7 @@ DEEPCLEAN_TARGETS = {
         "default_on": True,
         "paths_fn": _all_browser_cache_dirs,
         "mode": "tree",
+        "regenerable": True,
     },
     "old_logs": {
         "label": f"Log Files older than {LOG_MAX_AGE_DAYS} days",
@@ -524,21 +528,23 @@ DEEPCLEAN_TARGETS = {
         "label": "DirectX Shader Cache",
         "description": ("Compiled GPU shaders (D3DSCache, plus NVIDIA/AMD driver "
                         "caches). Rebuilt automatically; the first launch of a game "
-                        "may stutter briefly while it recompiles. Goes to the Recycle Bin."),
+                        "may stutter briefly while it recompiles. Deleted permanently."),
         "risk": RISK_SAFE,
         "default_on": True,
         "paths_fn": shader_cache_dirs,
         "mode": "contents",
+        "regenerable": True,
     },
     "temporary_internet_files": {
         "label": "Temporary Internet Files",
         "description": ("The WinINet cache (INetCache) used by Office, legacy IE "
                         "components and many apps. Cookies and saved passwords are "
-                        "stored elsewhere and are not touched. Goes to the Recycle Bin."),
+                        "stored elsewhere and are not touched. Deleted permanently."),
         "risk": RISK_SAFE,
         "default_on": True,
         "paths_fn": inet_cache_dirs,
         "mode": "contents",
+        "regenerable": True,
     },
     "windows_update_logs": {
         "label": "Old Windows Update & CBS Logs",
@@ -659,7 +665,8 @@ def scan_target(key, target):
         # The UI needs the mode to say truthfully whether a target is
         # recycled or permanently deleted.
         "mode": mode,
-        "permanent": mode == "system_permanent",
+        "permanent": mode == "system_permanent" or bool(target.get("regenerable")),
+        "regenerable": bool(target.get("regenerable")),
         "paths": [],
         "count": 0,
         "bytes": 0,
@@ -754,6 +761,10 @@ def scan_target(key, target):
         entry["note"] = ("Deleted permanently, not recycled — the Recycle Bin cannot "
                          "usefully hold these and Windows regenerates them.")
         return entry
+
+    if target.get("regenerable"):
+        entry["note"] = ("Regenerable cache — deleted permanently (allowlisted), so the "
+                         "space is freed right away. Files in use are skipped.")
 
     if mode == "files":
         for fp in paths:

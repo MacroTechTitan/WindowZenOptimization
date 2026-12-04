@@ -4973,7 +4973,7 @@ const App = {
             // System caches the Recycle Bin cannot usefully hold are deleted
             // outright. Say so rather than let the blanket line above cover them.
             if (permanent.length) {
-                msg += `\n⚠ PERMANENTLY DELETED (not recycled — Windows regenerates these):\n`;
+                msg += `\n⚠ PERMANENTLY DELETED (not recycled — these regenerate automatically, so the space is freed right away; files in use are skipped):\n`;
                 msg += permanent.map(t => `  • ${t.label}`).join('\n') + '\n';
             }
             if (highRisk.length) {

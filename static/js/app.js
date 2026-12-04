@@ -5096,4 +5096,172 @@ const App = {
     },
 };
 
+// ─── v1.4: one interaction layer for every action button ──────────────────
+// Every App action is async (it talks to the backend). When one is started by
+// a click on a button (or a toggle), this layer:
+//   * shows a spinner + verb ("Cleaning…") and DISABLES the control until the
+//     action settles, so it cannot be double-fired and it is obvious it runs;
+//   * leaves the control alone when the action manages its own button (the
+//     long-running scan/clean flows already show live progress);
+//   * shows a completion toast when the action did not show one itself —
+//     "finished" on success, a warning when a request failed — and none when
+//     the user cancelled a confirm dialog or the action navigated away.
+const Interact = {
+    trigger: null,
+    active: 0,
+    toasts: 0,
+    failures: 0,
+    cancels: 0,
+    // Called by the app itself, never per-click: no busy state, no toast.
+    SKIP: new Set(['init', 'showPage', 'navigateToModule', 'openActivityLog', 'loadSettings',
+                   'dismissRec', 'snoozeRec', 'showNotification']),
+    VERBS: [
+        [/^(scan|rescan)/i, 'Scanning…'], [/^clean/i, 'Cleaning…'], [/^optimi/i, 'Optimizing…'],
+        [/^(fix|repair)/i, 'Fixing…'], [/^remove/i, 'Removing…'], [/^delete/i, 'Deleting…'],
+        [/^uninstall/i, 'Uninstalling…'], [/^apply/i, 'Applying…'], [/^save/i, 'Saving…'],
+        [/^(refresh|reload)/i, 'Refreshing…'], [/^(check|test|verify|analy)/i, 'Checking…'],
+        [/^(run|start|launch)/i, 'Running…'], [/^(restore|undo|revert|roll)/i, 'Restoring…'],
+        [/^create/i, 'Creating…'], [/^(export|download)/i, 'Preparing…'],
+        [/^(archive|move|organi)/i, 'Moving…'], [/^(disable|turn off)/i, 'Turning off…'],
+        [/^(enable|turn on)/i, 'Turning on…'], [/^(empty|clear|flush|purge)/i, 'Clearing…'],
+        [/^(find|search|look)/i, 'Searching…'], [/^(open|reveal|show)/i, 'Opening…'],
+        [/^(stop|kill|end)/i, 'Stopping…'], [/^(trim|compact)/i, 'Working…'],
+    ],
+
+    labelOf(el) {
+        const t = (el.getAttribute('aria-label') || el.textContent || '')
+            .replace(/[^\p{L}\p{N}\s'’&\-.:/]/gu, ' ').replace(/\s+/g, ' ').trim();
+        return t.length > 48 ? t.slice(0, 45) + '…' : t;
+    },
+
+    verbFor(label) {
+        for (const [re, verb] of this.VERBS) if (re.test(label)) return verb;
+        return 'Working…';
+    },
+
+    // Where the click/toggle came from. Cleared once the event finishes
+    // dispatching, so timers and polls never pick it up.
+    capture(e) {
+        const el = e.target.closest && e.target.closest(
+            'button, .btn, [role="button"], input[type="checkbox"]');
+        if (!el || el.closest('.nav-item, .modal-close, .promo-bar-close, .copy-btn')) return;
+        this.trigger = el;
+        this.triggerPage = App.currentPage;
+        setTimeout(() => { if (this.trigger === el) this.trigger = null; }, 0);
+    },
+
+    busy(el) {
+        const st = { el, disabled: el.disabled, html: null, token: Math.random().toString(36).slice(2) };
+        el.dataset.busyToken = st.token;
+        el.setAttribute('aria-busy', 'true');
+        el.disabled = true;
+        if (el.matches('input')) {
+            const box = el.closest('.toggle, label');
+            if (box) box.classList.add('is-busy');
+            return st;
+        }
+        st.html = el.innerHTML;
+        el.style.minWidth = el.offsetWidth ? el.offsetWidth + 'px' : '';
+        el.classList.add('is-busy');
+        el.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span>${escapeHtml(this.verbFor(this.labelOf(el)))}`;
+        st.busyHtml = el.innerHTML;
+        return st;
+    },
+
+    // True when the action replaced our busy label with its own state.
+    release(st) {
+        const el = st.el;
+        if (el.dataset.busyToken !== st.token) return true;
+        delete el.dataset.busyToken;
+        el.removeAttribute('aria-busy');
+        if (el.matches('input')) {
+            const box = el.closest('.toggle, label');
+            if (box) box.classList.remove('is-busy');
+            el.disabled = st.disabled;
+            return false;
+        }
+        el.classList.remove('is-busy');
+        el.style.minWidth = '';
+        if (el.innerHTML !== st.busyHtml) return true;   // the action owns it now
+        el.innerHTML = st.html;
+        el.disabled = st.disabled;
+        return false;
+    },
+
+    wrap(app, name) {
+        const fn = app[name];
+        const self = this;
+        app[name] = function (...args) {
+            const el = self.trigger;
+            // A click that switched pages is navigation, not an action.
+            if (!el || !el.isConnected || (el.disabled && !el.matches('input'))
+                || app.currentPage !== self.triggerPage) {
+                return fn.apply(this, args);
+            }
+            self.trigger = null;                       // the outermost action claims it
+            const label = self.labelOf(el) || 'Action';
+            const page = app.currentPage;
+            const before = { toasts: self.toasts, failures: self.failures, cancels: self.cancels };
+            const started = performance.now();
+            self.active++;
+            let result;
+            try {
+                result = fn.apply(this, args);
+            } catch (err) {
+                self.active--;
+                throw err;
+            }
+            // The action's synchronous part has run. If it already took the
+            // button over (disabled it to show its own progress), leave it be.
+            const owned = !el.matches('input') && el.disabled;
+            const st = owned ? null : self.busy(el);
+            Promise.resolve(result).then(() => null, err => err).then(err => {
+                self.active--;
+                const ownedLater = st ? self.release(st) : true;
+                if (self.toasts !== before.toasts) return;           // it reported itself
+                if (self.cancels !== before.cancels) return;         // user cancelled
+                if (app.currentPage !== page) return;                // navigated away
+                if (err) { app.showNotification(`${label} failed: ${err.message || err}`, 'error'); return; }
+                if (ownedLater) return;          // still running; it will report when done
+                if (self.failures !== before.failures) {
+                    app.showNotification(`${label} finished with a problem — see the details on this page`, 'warn');
+                } else if (performance.now() - started > 150) {
+                    app.showNotification(`✓ ${label} — finished`, 'success');
+                }
+            });
+            return result;
+        };
+    },
+
+    install(app) {
+        document.addEventListener('click', e => this.capture(e), true);
+        document.addEventListener('change', e => this.capture(e), true);
+        for (const name of Object.keys(app)) {
+            const fn = app[name];
+            if (typeof fn !== 'function' || this.SKIP.has(name)) continue;
+            if (fn.constructor && fn.constructor.name === 'AsyncFunction') this.wrap(app, name);
+        }
+        const notify = app.showNotification;
+        app.showNotification = function (...a) { Interact.toasts++; return notify.apply(this, a); };
+        const nativeConfirm = window.confirm.bind(window);
+        window.confirm = msg => { const ok = nativeConfirm(msg); if (!ok) Interact.cancels++; return ok; };
+        // Count failed requests while an action is in flight, so a silent
+        // failure is never reported as "finished".
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = async (...a) => {
+            const res = await nativeFetch(...a);
+            if (Interact.active > 0) {
+                if (!res.ok) Interact.failures++;
+                else if ((res.headers.get('content-type') || '').includes('json')) {
+                    res.clone().json().then(d => {
+                        if (d && (d.status === 'error' || d.ok === false)) Interact.failures++;
+                    }).catch(() => {});
+                }
+            }
+            return res;
+        };
+    },
+};
+Interact.install(App);
+
 document.addEventListener('DOMContentLoaded', () => App.init());

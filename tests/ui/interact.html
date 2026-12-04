@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/static/css/style.css"></head><body>
+<button id="b-refresh" class="btn btn-primary" onclick="App.refreshActivityHistory()">&#x1F504; Refresh history</button>
+<button id="b-clean" class="btn btn-success" onclick="App.startClean()">&#x1F9F9; Clean Now</button>
+<button id="b-fail" class="btn" onclick="App.refreshActivity()">Check activity</button>
+<div id="activity-history"></div><div id="clean-result"></div>
+<pre id="out"></pre>
+<script>
+const log = []; const nativeFetch = window.fetch.bind(window);
+const out = (k, v) => { log.push(k + ': ' + JSON.stringify(v)); document.getElementById('out').textContent = log.join('\n'); };
+window.confirm = () => false;                       // user cancels every dialog
+window.__failUrl = '/api/activity';
+window.fetch = (url) => new Promise(r => setTimeout(() => {
+  const fail = String(url).startsWith(window.__failUrl) && window.__armFail;
+  const body = String(url).includes('clean-targets') ? {a: {enabled: true, label: 'Temp'}} : {};
+  r(new Response(JSON.stringify(body), {status: fail ? 500 : 200, headers: {'content-type': 'application/json'}}));
+}, 400));
+</script>
+<script src="/static/js/app.js"></script>
+<script>
+const toasts = [];
+document.addEventListener('DOMContentLoaded', () => {
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType === 1 && n.style && n.style.position === 'fixed') toasts.push(n.textContent);
+  }))).observe(document.body, {childList: true});
+  const b = id => document.getElementById(id);
+  setTimeout(() => {
+    b('b-refresh').click();
+    out('refresh during', {disabled: b('b-refresh').disabled, busy: b('b-refresh').classList.contains('is-busy'), text: b('b-refresh').textContent});
+    b('b-refresh').click();   // double-click while busy must not fire again
+  }, 1500);
+  setTimeout(() => out('refresh after', {disabled: b('b-refresh').disabled, text: b('b-refresh').textContent, toasts: toasts.slice()}), 3000);
+  setTimeout(() => { toasts.length = 0; b('b-clean').click(); }, 3200);
+  setTimeout(() => out('clean cancelled', {disabled: b('b-clean').disabled, text: b('b-clean').textContent, toasts: toasts.slice()}), 4500);
+  setTimeout(() => { toasts.length = 0; window.__armFail = true; b('b-fail').click(); }, 4700);
+  setTimeout(() => out('failed request', {disabled: b('b-fail').disabled, text: b('b-fail').textContent, toasts: toasts.slice()}), 6500);
+  setTimeout(() => { window.__armFail = false; toasts.length = 0; App.refreshActivityHistory(); }, 6700);
+  setTimeout(() => { out('programmatic call (no click)', {text: b('b-refresh').textContent, toasts: toasts.slice()});
+    nativeFetch('/result', {method: 'POST', body: log.join(String.fromCharCode(10))}); }, 7800);
+});
+</script></body></html>

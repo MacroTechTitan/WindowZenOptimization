@@ -1,12 +1,12 @@
 [Setup]
 AppName=MTT Windows Infinite Optimizer
-AppVersion=1.3.1
+AppVersion=1.4.0
 AppPublisher=Macro Tech Titan
 AppPublisherURL=https://macrotechtitan.com
 DefaultDirName={autopf}\MTT Windows Infinite Optimizer
 DefaultGroupName=MTT Windows Infinite Optimizer
 OutputDir=installer_output
-OutputBaseFilename=MTT_InfiniteOptimizer_Setup_v1.3.1
+OutputBaseFilename=MTT_InfiniteOptimizer_Setup_v1.4.0
 Compression=lzma2
 SolidCompression=yes
 SetupIconFile=static\icon.ico

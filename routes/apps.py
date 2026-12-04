@@ -127,6 +127,15 @@ def api_apps_open_folder():
 
 @bp.route("/api/startup-items")
 def api_startup():
+    ok, items, error = list_startup_items()
+    if not ok:
+        return jsonify({"ok": False, "error": error}), 500
+    return jsonify({"ok": True, "items": items, "demo": not IS_WINDOWS})
+
+
+def list_startup_items():
+    """(ok, items, error) — Run-key startup items with impact scoring.
+    Read-only; shared by the Startup page and Scan Everything."""
     items = []
     if IS_WINDOWS:
         try:
@@ -134,7 +143,7 @@ def api_startup():
         except ImportError as e:
             # On Windows this is a real failure — report it, don't fabricate data.
             log_activity(f"Startup scan failed: {e}", "ERROR")
-            return jsonify({"ok": False, "error": f"Registry access is unavailable: {e}"}), 500
+            return False, [], f"Registry access is unavailable: {e}"
         for hive, hive_name in [
             (winreg.HKEY_CURRENT_USER, "HKCU"),
             (winreg.HKEY_LOCAL_MACHINE, "HKLM"),
@@ -164,7 +173,7 @@ def api_startup():
     for item in items:
         scoring = _score_startup_item(item)
         item.update(scoring)
-    return jsonify({"ok": True, "items": items, "demo": not IS_WINDOWS})
+    return True, items, ""
 
 
 def _get_demo_startup_items():

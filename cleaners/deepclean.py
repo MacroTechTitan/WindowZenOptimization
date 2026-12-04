@@ -563,10 +563,14 @@ def _apply_system_permanent(key, target, entry, log_items=None):
     return entry
 
 
-def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=False):
+def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=False,
+                    restore_point=None):
     """Run the apply phase for the explicitly selected target keys.
 
-    Returns the final deepclean_state dict.
+    ``restore_point`` is for a caller (One-Click Optimize) that already ran
+    the restore-point gate for the whole batch it belongs to: its outcome is
+    recorded and the gate is not run a second time. Returns the final
+    deepclean_state dict.
     """
     with _lock:
         if deepclean_state["status"] == "running":
@@ -602,9 +606,12 @@ def apply_deepclean(keys, proceed_without_restore_point=False, allow_permanent=F
                                  note="Report-only target — not cleaned.")
 
     # ── Restore point gate (once, before the whole batch) ──────
-    ok, payload = guard_batch(
-        selected, proceed_without_restore_point,
-        description="MTT Optimizer — before Deep Clean")
+    if restore_point is not None:
+        ok, payload = True, {"restore_point": restore_point}
+    else:
+        ok, payload = guard_batch(
+            selected, proceed_without_restore_point,
+            description="MTT Optimizer — before Deep Clean")
     activity_log.set_restore_point(op, payload.get("restore_point") or {})
     if not ok:
         activity_log.finish(op, status="blocked", message=payload["message"])

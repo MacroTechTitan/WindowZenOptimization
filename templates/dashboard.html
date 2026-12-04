@@ -291,6 +291,24 @@
 
             <!-- DASHBOARD PAGE -->
             <div class="page active" id="page-dashboard">
+                <section class="hero-optimize" id="everything-card" aria-labelledby="hero-title">
+                    <div class="hero-head">
+                        <div class="hero-copy">
+                            <div class="hero-eyebrow">One-click maintenance</div>
+                            <h2 class="hero-title" id="hero-title">Scan everything. Clean what&#x2019;s safe.</h2>
+                            <p class="hero-sub">One pass over junk files, caches, large and duplicate files, old installers, startup programs and security settings. Safe temp and cache items are pre-selected; anything that touches your files or settings waits for you to tick it.</p>
+                        </div>
+                        <div class="hero-actions">
+                            <button class="btn btn-primary btn-lg" id="btn-everything-scan" onclick="App.everythingScan()">&#x1F50D; Scan Everything</button>
+                            <button class="btn btn-success btn-lg" id="btn-optimize" onclick="App.optimizeSelected()" disabled>&#x2714; Optimize</button>
+                            <div class="hero-selection" id="everything-selection" aria-live="polite"></div>
+                        </div>
+                    </div>
+                    <div id="everything-progress" aria-live="polite"></div>
+                    <div id="everything-result" aria-live="polite"></div>
+                    <div id="everything-findings"></div>
+                </section>
+
                 <div class="metrics-grid">
                     <div class="metric-card blue">
                         <div class="metric-header">

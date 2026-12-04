@@ -911,9 +911,9 @@ const App = {
         const notif = document.createElement('div');
         const bg = type === 'success' ? 'var(--accent-green)'
                  : type === 'info'    ? 'var(--accent-cyan)'
-                 : type === 'warn'    ? 'var(--accent-yellow)'
+                 : (type === 'warn' || type === 'warning') ? 'var(--accent-yellow)'
                  :                      'var(--accent-red)';
-        const color = (type === 'warn' || type === 'info') ? '#000' : 'white';
+        const color = (type === 'warn' || type === 'warning' || type === 'info') ? '#000' : 'white';
         notif.style.cssText = `
             position: fixed; top: 20px; right: 20px; z-index: 10000;
             padding: 12px 20px; border-radius: 8px;
@@ -3690,6 +3690,7 @@ const App = {
     _destLabel(d) {
         return d === 'permanent' ? 'Permanently deleted'
              : d === 'recycle_bin' ? '♻ Recycle Bin (restorable)'
+             : d === 'setting' ? 'Setting changed (reversible)'
              : '—';
     },
 
@@ -3700,8 +3701,8 @@ const App = {
         const total = (Number(r.bytes_permanent) || 0) + (Number(r.bytes_recycled) || 0);
         const count = Number(r.total_count) || 0;
         const rp = r.restore_point || {};
-        const tone = count ? 'ok' : (r.skipped ? 'warn' : 'idle');
-        const headline = count
+        const tone = (count || r.headline) ? 'ok' : (r.skipped ? 'warn' : 'idle');
+        const headline = r.headline ? r.headline : count
             ? `Removed ${this._fmtBytes(total)} across ${count.toLocaleString()} ${r.unit || 'file'}(s)`
             : (r.skipped ? 'Nothing could be removed' : 'Nothing to clean — already tidy');
         const split = [];
@@ -3712,12 +3713,12 @@ const App = {
                 <div class="result-row-main">
                     <div class="result-row-label">${escapeHtml(x.label || '')}</div>
                     ${x.note ? `<div class="result-row-note">${escapeHtml(x.note)}</div>` : ''}
-                    ${x.skipped ? `<div class="result-row-warn">${Number(x.skipped).toLocaleString()} skipped — in use by a running program</div>` : ''}
+                    ${x.skipped ? `<div class="result-row-warn">${Number(x.skipped).toLocaleString()} ${escapeHtml(x.skip_text || 'skipped — in use by a running program')}</div>` : ''}
                     ${x.error ? `<div class="result-row-err">${escapeHtml(x.error)}</div>` : ''}
                 </div>
                 <div class="result-row-nums">
                     <div class="result-row-bytes">${escapeHtml(this._fmtBytes(x.bytes || 0))}</div>
-                    <div class="result-row-count">${Number(x.count || 0).toLocaleString()} ${r.unit || 'file'}(s) · ${escapeHtml(this._destLabel(x.count ? x.destination : ''))}</div>
+                    <div class="result-row-count">${Number(x.count || 0).toLocaleString()} ${x.unit || r.unit || 'file'}(s) · ${escapeHtml(this._destLabel(x.count ? x.destination : ''))}</div>
                 </div>
             </div>`).join('');
         return `
@@ -3734,6 +3735,248 @@ const App = {
                 </div>
                 ${rowHtml}
             </div>`;
+    },
+
+    // ─── v1.4 Scan Everything + One-click Optimize ─────────────────────────
+    _everything: null,
+
+    _setHeroBusy(btn, html) {
+        if (!btn) return () => {};
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('is-busy');
+        btn.innerHTML = html;
+        return () => { btn.disabled = false; btn.classList.remove('is-busy'); btn.innerHTML = orig; };
+    },
+
+    async everythingScan() {
+        const btn = document.getElementById('btn-everything-scan');
+        const opt = document.getElementById('btn-optimize');
+        const prog = document.getElementById('everything-progress');
+        const list = document.getElementById('everything-findings');
+        const result = document.getElementById('everything-result');
+        if (opt) opt.disabled = true;
+        if (result) result.innerHTML = '';
+        if (list) list.innerHTML = this._findingsSkeleton();
+        const restore = this._setHeroBusy(btn, '<span class="btn-spinner"></span>Scanning everything…');
+        try {
+            const r = await fetch('/api/everything/scan', { method: 'POST' });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.message || 'could not start');
+        } catch (e) {
+            restore();
+            if (list) list.innerHTML = '';
+            this.showNotification(`Scan could not start: ${e.message}`, 'error');
+            return;
+        }
+        const started = Date.now();
+        clearInterval(this._everythingPoller);
+        this._everythingPoller = setInterval(async () => {
+            let s;
+            try { s = await (await fetch('/api/everything/status')).json(); } catch (e) { return; }
+            if (s.status === 'scanning' && Date.now() - started < 30 * 60 * 1000) {
+                if (prog) prog.innerHTML = this._progressHtml(s.current || 'Scanning…', s.progress,
+                    '') + this._stepsHtml(s.steps);
+                return;
+            }
+            clearInterval(this._everythingPoller);
+            restore();
+            if (prog) prog.innerHTML = this._stepsHtml(s.steps, true);
+            this._everything = s;
+            this.renderFindings();
+            const t = s.totals || {};
+            this.showNotification(`Scan complete — ${t.safe_fmt || '0 B'} safe to clean now, ` +
+                `${t.review || 0} item(s) to review`, 'success');
+        }, 800);
+    },
+
+    _stepsHtml(steps, compact) {
+        if (!steps || !steps.length) return '';
+        const icon = st => st.status === 'done' ? '✓' : st.status === 'running' ? '…'
+                        : st.status === 'error' ? '!' : '·';
+        return `<div class="scan-steps${compact ? ' compact' : ''}">${steps.map(st => `
+            <span class="scan-step step-${escapeHtml(st.status)}" title="${escapeHtml(st.message || '')}">
+                <span class="scan-step-icon">${icon(st)}</span>${escapeHtml(st.label)}${st.status === 'done' && st.found ? ` <b>${st.found}</b>` : ''}
+            </span>`).join('')}</div>`;
+    },
+
+    _findingsSkeleton() {
+        return `<div class="skeleton-list" aria-hidden="true">${'<div class="skeleton-row"><span class="skeleton sk-box"></span><span class="skeleton sk-line"></span><span class="skeleton sk-num"></span></div>'.repeat(4)}</div>`;
+    },
+
+    _SAFETY: {
+        safe: ['Safe', 'Regenerable — pre-selected'],
+        review: ['Review', 'Touches your files or settings — tick only if you are sure'],
+        caution: ['Caution', 'Hard or impossible to undo'],
+    },
+
+    renderFindings() {
+        const s = this._everything;
+        const host = document.getElementById('everything-findings');
+        if (!s || !host) return;
+        const findings = s.findings || [];
+        if (!findings.length) {
+            host.innerHTML = `<div class="result-panel result-idle"><div class="result-title">✓ Nothing to clean or review — this PC is already tidy.</div></div>`;
+            this._updateOptimizeButton();
+            return;
+        }
+        const groups = {};
+        findings.forEach(f => (groups[f.category] = groups[f.category] || []).push(f));
+        const destTag = d => d === 'permanent' ? 'Freed now'
+                           : d === 'recycle_bin' ? 'Recycle Bin'
+                           : d === 'setting' ? 'Setting · reversible' : 'Report only';
+        host.innerHTML = Object.entries(groups).map(([cat, items]) => {
+            const size = items.reduce((a, f) => a + (f.actionable ? f.bytes : 0), 0);
+            return `
+            <div class="finding-group">
+                <div class="finding-group-head">
+                    <span>${escapeHtml(cat)}</span>
+                    <span class="finding-group-size">${size ? escapeHtml(this._fmtBytes(size)) + ' reclaimable' : `${items.length} to review`}</span>
+                </div>
+                ${items.map(f => `
+                <label class="finding ${f.actionable ? '' : 'finding-readonly'} finding-${escapeHtml(f.safety)}">
+                    <input type="checkbox" class="finding-check" value="${escapeHtml(f.id)}"
+                        ${f.checked ? 'checked' : ''} ${f.actionable ? '' : 'disabled'}
+                        onchange="App._updateOptimizeButton()">
+                    <span class="finding-main">
+                        <span class="finding-title">${escapeHtml(f.title)}</span>
+                        <span class="finding-detail">${escapeHtml(f.detail)}</span>
+                    </span>
+                    <span class="finding-side">
+                        ${f.bytes ? `<span class="finding-size">${escapeHtml(f.bytes_fmt)}</span>` : ''}
+                        <span class="chip chip-${escapeHtml(f.safety)}" title="${escapeHtml(this._SAFETY[f.safety][1])}">${this._SAFETY[f.safety][0]}</span>
+                        <span class="chip chip-dest">${destTag(f.destination)}</span>
+                        ${!f.actionable && f.page ? `<button type="button" class="btn btn-outline btn-sm" onclick="event.preventDefault(); App.showPage('${escapeHtml(f.page)}')">Open</button>` : ''}
+                    </span>
+                </label>`).join('')}
+            </div>`;
+        }).join('');
+        this._updateOptimizeButton();
+    },
+
+    _selectedFindings() {
+        const s = this._everything || { findings: [] };
+        const ids = new Set(Array.from(document.querySelectorAll('.finding-check:checked')).map(c => c.value));
+        return s.findings.filter(f => f.actionable && ids.has(f.id));
+    },
+
+    _updateOptimizeButton() {
+        const btn = document.getElementById('btn-optimize');
+        const sum = document.getElementById('everything-selection');
+        const sel = this._selectedFindings();
+        const bytes = sel.reduce((a, f) => a + f.bytes, 0);
+        if (btn && !btn.classList.contains('is-busy')) {
+            btn.disabled = !sel.length;
+            btn.innerHTML = sel.length ? `&#x2714; Optimize ${sel.length} item(s) · ${this._fmtBytes(bytes)}` : '&#x2714; Optimize';
+        }
+        if (sum) {
+            const risky = sel.filter(f => f.safety !== 'safe').length;
+            sum.textContent = sel.length
+                ? `${sel.length} selected · ${this._fmtBytes(bytes)}` + (risky ? ` · ${risky} you ticked to review` : ' · safe items only')
+                : (this._everything ? 'Nothing selected' : '');
+        }
+    },
+
+    async optimizeSelected(opts) {
+        opts = opts || {};
+        const sel = opts.ids
+            ? (this._everything.findings || []).filter(f => opts.ids.includes(f.id))
+            : this._selectedFindings();
+        if (!sel.length) { this.showNotification('Tick at least one item to optimize', 'warning'); return; }
+        if (!opts.skipConfirm) {
+            const bytes = sel.reduce((a, f) => a + f.bytes, 0);
+            const perm = sel.filter(f => f.destination === 'permanent');
+            const rec = sel.filter(f => f.destination === 'recycle_bin');
+            const set = sel.filter(f => f.destination === 'setting');
+            const risky = sel.filter(f => f.safety !== 'safe');
+            let msg = `Optimize ${sel.length} item(s), about ${this._fmtBytes(bytes)}?\n`;
+            if (perm.length) msg += `\nDeleted permanently (temp and cache files that regenerate; files in use are skipped):\n` +
+                perm.map(f => `  • ${f.title} — ${f.bytes_fmt}`).join('\n') + '\n';
+            if (rec.length) msg += `\nMoved to the Recycle Bin (restorable):\n` +
+                rec.map(f => `  • ${f.title} — ${f.bytes_fmt}`).join('\n') + '\n';
+            if (set.length) msg += `\nSettings changed (reversible):\n` + set.map(f => `  • ${f.title}`).join('\n') + '\n';
+            if (risky.length) msg += `\n⚠ You ticked ${risky.length} item(s) that touch your files or settings. ` +
+                `A System Restore point is created first.\n`;
+            if (!confirm(msg)) return;
+        }
+        const btn = document.getElementById('btn-optimize');
+        const scanBtn = document.getElementById('btn-everything-scan');
+        const prog = document.getElementById('everything-progress');
+        const result = document.getElementById('everything-result');
+        const restore = this._setHeroBusy(btn, '<span class="btn-spinner"></span>Optimizing…');
+        if (scanBtn) scanBtn.disabled = true;
+        const done = () => { restore(); if (scanBtn) scanBtn.disabled = false; this._updateOptimizeButton(); };
+        if (result) result.innerHTML = '';
+        try {
+            const r = await fetch('/api/optimize', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: true, ids: sel.map(f => f.id),
+                                       proceed_without_restore_point: !!opts.proceed })
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.message || 'could not start');
+        } catch (e) {
+            done();
+            this.showNotification(`Optimize could not start: ${e.message}`, 'error');
+            return;
+        }
+        const started = Date.now();
+        clearInterval(this._optimizePoller);
+        this._optimizePoller = setInterval(async () => {
+            let s;
+            try { s = await (await fetch('/api/optimize/status')).json(); } catch (e) { return; }
+            if (s.status === 'running' && Date.now() - started < 2 * 60 * 60 * 1000) {
+                if (prog) prog.innerHTML = this._progressHtml(s.current || 'Optimizing…', s.progress, '');
+                return;
+            }
+            clearInterval(this._optimizePoller);
+            done();
+            if (prog) prog.innerHTML = '';
+            if (s.status === 'blocked') {
+                this._lastOptimizeIds = sel.map(f => f.id);
+                result.innerHTML = `
+                    <div class="result-panel result-warn">
+                        <div class="result-title">⚠ Nothing was changed — a System Restore point could not be created</div>
+                        <div class="result-split">${escapeHtml(s.message || '')}</div>
+                        <div class="result-actions">
+                            <button class="btn btn-danger btn-sm" onclick="App.optimizeWithoutRestorePoint()">Continue without a restore point</button>
+                        </div>
+                    </div>`;
+                this.showNotification('Optimize paused — no restore point', 'warn');
+                return;
+            }
+            if (s.status === 'failed') {
+                result.innerHTML = `<div class="result-panel result-warn"><div class="result-title">⚠ ${escapeHtml(s.message || 'Optimize failed')}</div></div>`;
+                this.showNotification(s.message || 'Optimize failed', 'error');
+                return;
+            }
+            const res = s.result || {};
+            const rows = (res.rows || []).map(x => ({ ...x,
+                unit: x.destination === 'setting' ? 'program' : 'item',
+                skip_text: 'skipped — in use, protected or access denied' }));
+            result.innerHTML = this._cleanResultHtml({
+                title: 'Optimize', unit: 'item', total_count: res.count || 0,
+                bytes_permanent: res.bytes_permanent, bytes_recycled: res.bytes_recycled,
+                skipped: res.skipped, message: res.message, restore_point: s.restore_point, rows,
+                headline: (!res.count && res.settings_changed)
+                    ? `${res.settings_changed} startup program(s) switched off` : '',
+            });
+            // What was acted on is no longer a recommendation.
+            const doneIds = new Set(sel.map(f => f.id));
+            this._everything.findings = (this._everything.findings || []).filter(f => !doneIds.has(f.id));
+            this.renderFindings();
+            this.refreshMetrics && this.refreshMetrics();
+            this.showNotification(res.message || 'Optimize finished',
+                (res.count || res.settings_changed) ? 'success' : 'info');
+        }, 700);
+    },
+
+    optimizeWithoutRestorePoint() {
+        if (!this._lastOptimizeIds) return;
+        if (!confirm('Continue WITHOUT a System Restore point?\n\nFiles still go to the Recycle Bin, ' +
+                     'where you can restore them individually, and startup changes can be switched ' +
+                     'back on from the Startup page.')) return;
+        this.optimizeSelected({ ids: this._lastOptimizeIds, skipConfirm: true, proceed: true });
     },
 
     openActivityLog() {

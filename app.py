@@ -116,6 +116,9 @@ app.register_blueprint(workload_bp)
 from routes.readiness import bp as readiness_bp
 app.register_blueprint(readiness_bp)
 
+from routes.everything import bp as everything_bp
+app.register_blueprint(everything_bp)
+
 
 from core.email import RELEASES_URL
 

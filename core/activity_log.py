@@ -80,6 +80,9 @@ OPERATION_LABELS = {
     "ram_trim": "Inactive memory trimmed",
     "power_plan": "Power plan change",
     "quiet_mode": "Quiet mode",
+    # v1.4 One-Click Optimize
+    "optimize": "One-click Optimize",
+    "scheduled_clean": "Scheduled auto-clean",
 }
 
 # Where an item went, by the action the deleter reported.

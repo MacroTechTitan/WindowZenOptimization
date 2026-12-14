@@ -708,5 +708,71 @@
         },
     });
 
+    // ── #13 Power and thermal ─────────────────────────────────
+    onShow['tk-power'] = function () { this.tkPower(); };
+    tkAdd({
+        async tkPower() { await Promise.all([this._tkPlans(), this._tkBattery(), this._tkThermal()]); },
+
+        async _tkPlans() {
+            const d = await this._aiwGet('/api/power-plan');
+            this._tkPower = d;
+            el('tk-power').innerHTML = d.error ? this._aiwNote(`Power plans could not be read: ${esc(d.error)}`, 'bad') :
+                this._aiwTable([
+                    { label: 'Plan', html: p => esc(p.name || p.guid) + (p.active ? ' ' + this._aiwFlag('good', 'Active') : '') },
+                    { label: '', html: p => p.active ? '' : `<button class="btn btn-outline btn-sm" data-guid="${esc(p.guid)}" onclick="App.tkPlanSet(this.dataset.guid)">Use this plan</button>` },
+                ], d.plans) + (d.prior ? `<div class="aiw-actions"><button class="btn btn-primary" onclick="App.tkPlanRestore()">↩ Back to ${esc(d.prior.name)}</button></div>` : '');
+        },
+        async tkPlanSet(guid) {
+            const plan = this._tkPower.plans.find(p => p.guid === guid);
+            if (!confirm(`Switch to the “${plan.name}” power plan?\n\nYour current plan is saved, and you can switch back here.`)) return;
+            await this._tkPlanDone('/api/power-plan/set', { guid, confirm: true });
+        },
+        async tkPlanRestore() { await this._tkPlanDone('/api/power-plan/restore', { confirm: true }); },
+        async _tkPlanDone(url, body) {
+            const { data: d } = await this._aiwPost(url, body);
+            el('tk-power-result').innerHTML = this._aiwNote(esc(d.message), d.status === 'error' ? 'bad' : 'ok');
+            await this._tkPlans();
+        },
+
+        async _tkBattery() {
+            const d = await this._aiwGet('/api/battery');
+            el('tk-battery-panel').hidden = !d.present;
+            if (!d.present) return;
+            const mwh = v => v == null ? 'Not reported' : `${Number(v).toLocaleString()} mWh`;
+            el('tk-battery').innerHTML = `<div class="aiw-cards">${d.batteries.map(b => `<div class="aiw-card">
+                <div class="aiw-card-title">${esc(b.name)} <span class="aiw-sub" style="display:inline;">${esc(b.manufacturer)} ${esc(b.chemistry)}</span></div>
+                <div class="aiw-kv">
+                    <span>Capacity when new</span><span>${mwh(b.design_mwh)}</span>
+                    <span>Full charge now</span><span>${mwh(b.full_mwh)}</span>
+                    <span>Wear</span><span>${b.wear_percent == null ? 'Not reported' : `${esc(b.wear_percent)}%`}</span>
+                    <span>Charge cycles</span><span>${b.cycles == null ? 'Not reported' : esc(b.cycles)}</span>
+                </div></div>`).join('')}</div>` + (d.usage.length ? `<div class="aiw-section-title" style="margin-top:14px;">Recent use</div>` + this._aiwTable([
+                    { label: 'Time', mono: true, html: u => esc(u.time) },
+                    { label: 'State', html: u => esc(u.state) },
+                    { label: 'Power', html: u => esc(u.source) },
+                    { label: 'Charge', num: true, html: u => `${esc(u.charge_percent)}%` },
+                ], d.usage) : '');
+        },
+        async tkBatteryOpen() {
+            const r = await this._aiwPost('/api/battery/open', {});
+            if (r.status !== 200) this.showNotification(r.data.message, 'error');
+        },
+
+        async _tkThermal() {
+            const box = el('tk-thermal');
+            box.innerHTML = this._aiwNote('⏳ Reading sensors…');
+            const d = await this._aiwGet('/api/thermal');
+            box.innerHTML = (d.cpu.temps.length
+                ? this._aiwTable([
+                    { label: 'CPU sensor', html: t => `${esc(t.name)}<span class="aiw-sub">${esc(t.source)}</span>` },
+                    { label: 'Temperature', num: true, html: t => `${esc(t.c)} °C` },
+                ], d.cpu.temps)
+                : this._aiwNote('CPU temperature sensors are not available on this system.')) +
+                `<div class="aiw-kv" style="margin-top:10px;"><span>CPU limit</span><span>${esc(d.cpu.limit_text)}</span>` +
+                d.gpus.map(g => `<span>${esc(g.name)}</span><span>${esc(g.text)}</span>`).join('') + '</div>' +
+                `<div class="aiw-sub" style="margin-top:8px;">${esc(d.note)}</div>`;
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

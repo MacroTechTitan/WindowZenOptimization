@@ -29,10 +29,28 @@ def set_compute_plan(target, confirm=False, run=run_cmd):
         return {"status": "noop", "changed": False,
                 "message": f"This machine has no {label} plan (common on Windows Server and "
                            f"modern-standby laptops). Nothing was changed."}, 200
+    return _switch(plan, plans, run)
+
+
+def set_plan(guid, confirm=False, run=run_cmd):
+    """Switch to any plan already installed on this PC. Creates none."""
+    if not confirm:
+        return {"status": "error", "requires": "confirm",
+                "message": "Explicit confirmation required: send confirm=true."}, 400
+    plans, err = list_plans(run)
+    if err:
+        return {"status": "error", "message": f"Could not read power plans: {err}"}, 500
+    plan = next((p for p in plans if p["guid"] == str(guid).lower()), None)
+    if not plan:
+        return {"status": "error", "message": "That power plan is not installed on this PC."}, 404
+    return _switch(plan, plans, run)
+
+
+def _switch(plan, plans, run):
     active = next((p for p in plans if p["active"]), None)
     if active and active["guid"] == plan["guid"]:
         return {"status": "noop", "changed": False,
-                "message": f"{plan['name'] or label} is already the active plan."}, 200
+                "message": f"{plan['name']} is already the active plan."}, 200
 
     if active and not session_state.get(PRIOR_KEY):
         session_state.update(PRIOR_KEY, {"guid": active["guid"], "name": active["name"]})
@@ -47,7 +65,7 @@ def set_compute_plan(target, confirm=False, run=run_cmd):
                              note=f"Switched from {prior.get('name') or '?'} to {plan['name']}. "
                                   f"Restore returns to {prior.get('name') or 'the previous plan'}.")
     activity_log.finish(op, message=f"Power plan set to {plan['name']}.")
-    log_activity(f"Power plan switched to {plan['name']} ({plan['guid']}) for a compute session — "
+    log_activity(f"Power plan switched to {plan['name']} ({plan['guid']}) — "
                  f"previous: {prior.get('name')} ({prior.get('guid')})", "SUCCESS")
     log_undo("power_plan", f"Power plan set to {plan['name']}",
              {"prior_guid": prior.get("guid"), "prior_name": prior.get("name"),

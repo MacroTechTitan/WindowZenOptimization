@@ -242,4 +242,29 @@
                     </div>
                 </div>
             </div>
+            <!-- POWER AND THERMAL (#13) -->
+            <div class="page" id="page-tk-power">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F50C; Power Plan</span>
+                        <button class="btn btn-outline" onclick="App.tkPower()">&#x1F504; Refresh</button>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">These are the plans installed on this PC. The plan you had before is saved, and one click puts it back.</div>
+                        <div id="tk-power-result"></div>
+                        <div id="tk-power"></div>
+                    </div>
+                </div>
+                <div class="panel" id="tk-battery-panel" hidden>
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F50B; Battery Health</span>
+                        <button class="btn btn-outline" onclick="App.tkBatteryOpen()">Open Windows&rsquo; full report</button>
+                    </div>
+                    <div class="panel-body"><div id="tk-battery"></div></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F321; Temperature &amp; Throttling</span></div>
+                    <div class="panel-body"><div id="tk-thermal"></div></div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

@@ -6,16 +6,19 @@ two persistent toggles (#12, #13) store prior state for an exact restore and
 register an undo entry.
 """
 import atexit
+import pathlib
+import webbrowser
 import threading
 
 from flask import Blueprint, jsonify, request
 
-from cleaners.power import set_compute_plan, restore_plan
+from cleaners.power import restore_plan, set_compute_plan, set_plan
 from cleaners.processes import (ram_processes, trim_ram, is_elevated, RAM_TRIM_NOTE,
                                 quiet_candidates, quiet_suspend, quiet_resume,
                                 resume_all_on_exit)
 from scanners.gpu import gpu_status
 from scanners.pagefile import pagefile_advice
+from scanners import battery
 from scanners.power import power_report
 from scanners.thermal import thermal_report
 
@@ -53,7 +56,10 @@ def api_power_plan():
 @bp.route("/api/power-plan/set", methods=["POST"])
 def api_power_plan_set():
     data = request.get_json(silent=True) or {}
-    payload, code = set_compute_plan(data.get("target"), confirm=bool(data.get("confirm")))
+    if data.get("guid"):                  # Power & Thermal page: any installed plan
+        payload, code = set_plan(data["guid"], confirm=data.get("confirm") is True)
+    else:
+        payload, code = set_compute_plan(data.get("target"), confirm=bool(data.get("confirm")))
     return jsonify(payload), code
 
 
@@ -115,6 +121,24 @@ def api_pagefile_advice():
 
 
 # ─── #15 Thermal / throttle watch (report only) ────────────────
+# ─── v1.5 #13 Battery report ───────────────────────────────────
+@bp.route("/api/battery")
+def api_battery():
+    return jsonify(battery.report())
+
+
+@bp.route("/api/battery/open", methods=["POST"])
+def api_battery_open():
+    """Create Windows' full HTML report and open it in the browser."""
+    if not request.is_json:
+        return jsonify({"status": "error", "message": "JSON request required."}), 400
+    path = battery.full_report()
+    if not path:
+        return jsonify({"status": "error", "message": "Windows did not create the report."}), 500
+    webbrowser.open(pathlib.Path(path).as_uri(), new=2)
+    return jsonify({"status": "ok", "path": path})
+
+
 @bp.route("/api/thermal")
 def api_thermal():
     return jsonify(thermal_report())

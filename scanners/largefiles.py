@@ -1,6 +1,6 @@
 """Large File Finder — report only.
 
-Scans USER-SELECTED roots (never a whole drive by default), surfaces files
+Scans USER-SELECTED folders or drives (none by default), surfaces files
 over a configurable threshold, categorises them by extension, and flags
 superseded installers. This module never deletes; routes/largefiles.py owns
 the separate, per-file deletion action.
@@ -11,7 +11,8 @@ from datetime import datetime
 
 from core.state import IS_WINDOWS
 from core.util import log_activity, format_bytes
-from core.safety import is_excluded_path, is_cloud_sync_path, is_cloud_placeholder
+from core.safety import is_cloud_sync_path
+from core.walk import Cancelled, root_problem, scan_files
 # One installer implementation, shared with the clutter finders.
 from scanners.installers import flag_old_installers, flag_installed
 
@@ -63,6 +64,37 @@ def suggested_roots():
     return out
 
 
+def drive_roots():
+    """Every local drive, offered unticked."""
+    from scanners.clutter import local_drives
+    return [{"label": f"Whole drive {d[:2]}", "path": d, "default_on": False, "cloud_synced": False}
+            for d in local_drives() if os.path.isdir(d)]
+
+
+def accept_roots(roots, feature):
+    """(accepted, skipped[{path, reason}]) for the finders."""
+    accepted, skipped = [], []
+    for r in roots or []:
+        if not isinstance(r, str) or not r:
+            continue
+        problem = root_problem(r)
+        if problem:
+            skipped.append({"path": r, "reason": problem})
+            log_activity(f"{feature}: skipping {r} ({problem})", "WARN")
+        else:
+            accepted.append(r)
+    return accepted, skipped
+
+
+def progress(results):
+    """A scan_files tick that publishes the count and honors Stop."""
+    def tick(count):
+        results["checked"] = count
+        if results.get("stop"):
+            raise Cancelled()
+    return tick
+
+
 # ─── Scan ──────────────────────────────────────────────────────
 largefiles_results = {
     "status": "idle",
@@ -87,71 +119,36 @@ def scan_large_files(roots, threshold_mb=DEFAULT_THRESHOLD_MB):
     Only the roots handed in are walked; excluded system roots are dropped.
     """
     threshold = max(1, int(threshold_mb)) * 1024 * 1024
-    accepted, skipped = [], []
-    for r in roots or []:
-        if not r:
-            continue
-        excluded, reason = is_excluded_path(r)
-        if excluded:
-            skipped.append({"path": r, "reason": reason})
-            log_activity(f"Large File Finder: skipping protected root {r}", "WARN")
-            continue
-        if not os.path.isdir(r):
-            skipped.append({"path": r, "reason": "not a directory"})
-            continue
-        accepted.append(r)
+    accepted, skipped = accept_roots(roots, "Large File Finder")
 
     log_activity(f"Large File Finder: scanning {len(accepted)} root(s) "
                  f"for files over {threshold_mb} MB", "TASK")
 
     found = []
-    seen = set()
-    for root in accepted:
-        for dirpath, dirnames, filenames in os.walk(root):
-            # Do not descend into protected or cloud-synced subtrees.
-            keep = []
-            for d in dirnames:
-                sub = os.path.join(dirpath, d)
-                excluded, _ = is_excluded_path(sub)
-                if excluded or d.lower() in ("$recycle.bin", "system volume information"):
-                    continue
-                keep.append(d)
-            dirnames[:] = keep
-
-            for fname in filenames:
-                fp = os.path.join(dirpath, fname)
-                key = os.path.normcase(fp)
-                if key in seen:
-                    continue
-                try:
-                    st = os.stat(fp)
-                except (OSError, PermissionError, ValueError):
-                    continue
-                if not os.path.isfile(fp) or st.st_size < threshold:
-                    continue
-                if is_cloud_placeholder(st):     # online-only: not on this disk
-                    continue
-                seen.add(key)
-                synced, cloud_root = is_cloud_sync_path(fp)
-                found.append({
-                    "path": fp,
-                    "name": fname,
-                    "size": st.st_size,
-                    "size_fmt": format_bytes(st.st_size),
-                    "category": categorize(fname),
-                    "folder": dirpath,
-                    "extension": os.path.splitext(fname)[1].lower(),
-                    "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
-                    # NTFS only updates last-access lazily (and not at all
-                    # when disabled by policy), so this is approximate.
-                    "accessed": datetime.fromtimestamp(st.st_atime).strftime("%Y-%m-%d %H:%M"),
-                    "cloud_synced": synced,
-                    "cloud_root": cloud_root if synced else "",
-                    "old_installer": False,
-                    "superseded_by": "",
-                    "installed_product": "",
-                    "installed_note": "",
-                })
+    for fp, st in scan_files(accepted, tick=progress(largefiles_results)):
+        if st.st_size < threshold:
+            continue
+        synced, cloud_root = is_cloud_sync_path(fp)
+        fname = os.path.basename(fp)
+        found.append({
+            "path": fp,
+            "name": fname,
+            "size": st.st_size,
+            "size_fmt": format_bytes(st.st_size),
+            "category": categorize(fname),
+            "folder": os.path.dirname(fp),
+            "extension": os.path.splitext(fname)[1].lower(),
+            "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+            # NTFS only updates last-access lazily (and not at all
+            # when disabled by policy), so this is approximate.
+            "accessed": datetime.fromtimestamp(st.st_atime).strftime("%Y-%m-%d %H:%M"),
+            "cloud_synced": synced,
+            "cloud_root": cloud_root if synced else "",
+            "old_installer": False,
+            "superseded_by": "",
+            "installed_product": "",
+            "installed_note": "",
+        })
 
     found.sort(key=lambda f: f["size"], reverse=True)
     old_count = flag_old_installers(found)

@@ -15,32 +15,12 @@ from flask import Blueprint, jsonify, request
 
 from core.util import log_activity
 from core.safety import is_excluded_path, is_cloud_sync_path
+from core.walk import is_drive_root, root_problem, system_roots
 
 bp = Blueprint("scanroots", __name__)
 
 
-def _sysdrive():
-    return os.environ.get("SystemDrive", "C:")
-
-
-def system_roots():
-    """Roots a scan may never be pointed at, whatever the user types.
-
-    Deliberately NOT ``core.safety.excluded_roots`` — that one carves out
-    ``documented_exceptions`` (C:\\Windows\\Temp and friends) because Deep
-    Clean legitimately cleans them. A finder must not be aimed there at all,
-    so this list has no exceptions.
-    """
-    roots = [
-        os.environ.get("SystemRoot", os.path.join(_sysdrive(), "\\Windows")),
-        os.environ.get("ProgramFiles", os.path.join(_sysdrive(), "\\Program Files")),
-        os.environ.get("ProgramFiles(x86)", os.path.join(_sysdrive(), "\\Program Files (x86)")),
-        os.environ.get("ProgramData", os.path.join(_sysdrive(), "\\ProgramData")),
-    ]
-    return [os.path.normcase(os.path.abspath(r)) for r in roots if r]
-
-
-def validate_root(raw):
+def validate_root(raw, allow_drive=False):
     """(ok, payload) for one candidate scan root."""
     path = (raw or "").strip().strip('"')
     if not path:
@@ -57,10 +37,12 @@ def validate_root(raw):
     if not os.path.isdir(path):
         return False, {"message": f"{path} is a file, not a folder."}
 
-    drive, tail = os.path.splitdrive(path)
-    if tail in ("", os.sep, "/"):
-        return False, {"message": ("Whole-drive scans are not offered — pick a "
-                                   "folder inside the drive instead.")}
+    if allow_drive:
+        problem = root_problem(path)
+        if problem:
+            return False, {"message": f"Refused: {problem}."}
+    elif is_drive_root(path):
+        return False, {"message": "This finder does not scan whole drives. Pick a folder inside the drive instead."}
 
     norm = os.path.normcase(path)
     for root in system_roots():
@@ -69,7 +51,7 @@ def validate_root(raw):
                                        f"location ({root}). Windows, Program Files and "
                                        f"ProgramData are never scanned.")}
 
-    excluded, reason = is_excluded_path(path)
+    excluded, reason = (False, "") if allow_drive else is_excluded_path(path)
     if excluded:
         return False, {"message": f"Refused — {reason}."}
 
@@ -107,7 +89,7 @@ def api_pick_path():
 def api_scan_roots_validate():
     """Validate one user-typed folder. Reports only; scans nothing."""
     data = request.get_json(silent=True) or {}
-    ok, payload = validate_root(data.get("path"))
+    ok, payload = validate_root(data.get("path"), allow_drive=data.get("kind") in ("largefiles", "duplicates"))
     if not ok:
         log_activity(f"Custom scan folder refused: {data.get('path')!r} — "
                      f"{payload['message']}", "WARN")

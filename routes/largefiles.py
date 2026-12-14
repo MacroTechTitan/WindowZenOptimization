@@ -10,9 +10,10 @@ from flask import Blueprint, jsonify, request
 
 from core import activity_log
 from core.util import log_activity, log_undo, format_bytes
+from core.walk import Cancelled
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
 from scanners.largefiles import (
-    DEFAULT_THRESHOLD_MB, CATEGORIES, suggested_roots,
+    DEFAULT_THRESHOLD_MB, CATEGORIES, drive_roots, suggested_roots,
     scan_large_files, largefiles_results,
 )
 
@@ -23,17 +24,19 @@ bp = Blueprint("largefiles", __name__)
 def api_largefiles_roots():
     """Suggested scan roots. The user chooses; nothing is scanned implicitly."""
     return jsonify({
-        "roots": suggested_roots(),
+        "roots": suggested_roots() + drive_roots(),
         "default_threshold_mb": DEFAULT_THRESHOLD_MB,
         "categories": sorted(list(CATEGORIES.keys()) + ["other"]),
-        "note": ("Only the roots you select are scanned. Whole-drive scanning is "
-                 "not offered; Windows and Program Files are always excluded."),
+        "note": ("Only the folders and drives you select are scanned. Windows, Program Files "
+                 "and ProgramData are always left out."),
     })
 
 
 def _run_scan(roots, threshold_mb):
     try:
         scan_large_files(roots, threshold_mb)
+    except Cancelled:
+        largefiles_results.update({"status": "cancelled", "message": "Scan stopped. Nothing was changed."})
     except Exception as e:
         largefiles_results.update({"status": "error", "message": str(e)})
         log_activity(f"Large File Finder scan failed: {e}", "ERROR")
@@ -47,7 +50,7 @@ def api_largefiles_scan():
     if not roots:
         return jsonify({
             "status": "error",
-            "message": "Select at least one folder to scan. Whole-drive scans are not offered.",
+            "message": "Select at least one folder or drive to scan.",
         }), 400
     try:
         threshold_mb = int(data.get("threshold_mb", DEFAULT_THRESHOLD_MB))
@@ -56,9 +59,17 @@ def api_largefiles_scan():
 
     if largefiles_results.get("status") == "scanning":
         return jsonify({"status": "already_running"})
-    largefiles_results.update({"status": "scanning", "files": []})
+    largefiles_results.update({"status": "scanning", "stop": False, "checked": 0, "files": []})
     threading.Thread(target=_run_scan, args=(roots, threshold_mb), daemon=True).start()
     return jsonify({"status": "scanning", "roots": roots, "threshold_mb": threshold_mb})
+
+
+@bp.route("/api/largefiles/stop", methods=["POST"])
+def api_largefiles_stop():
+    if not request.is_json:
+        return jsonify({"status": "error", "message": "JSON request required."}), 400
+    largefiles_results["stop"] = True
+    return jsonify({"status": "ok"})
 
 
 @bp.route("/api/largefiles/report")

@@ -553,8 +553,8 @@
                         <div style="margin-bottom:16px; padding:12px; background:rgba(6,182,212,0.07); border:1px solid rgba(6,182,212,0.25); border-radius:8px;">
                             <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-secondary); line-height:1.9;">
                                 &#x1F6E1; <strong style="color:var(--accent-cyan);">Report only</strong> &mdash;
-                                scanning never deletes. Only the folders you tick are scanned; whole-drive
-                                scans are not offered. Deletion is per-file and you select each one &mdash;
+                                scanning never deletes. Only the folders and drives you tick are scanned, and
+                                Windows, Program Files and ProgramData are always left out. Deletion is per-file and you select each one &mdash;
                                 nothing is ever auto-selected. Removals go to the <strong>Recycle Bin</strong>
                                 after a <strong>System Restore point</strong>.
                             </div>
@@ -624,8 +624,9 @@
                                 Files are matched by size, then a partial hash, then a full SHA-256 &mdash; so a
                                 group only appears here if the files are <strong>byte-for-byte identical</strong>.
                                 Removals go to the <strong>Recycle Bin</strong> after a <strong>System Restore point</strong>.
-                                <br>This release matches <strong>individual files</strong>. Whole-folder duplicate
-                                detection is not included.
+                                <br>Windows, Program Files, ProgramData, AppData and project folders such as .git and
+                                node_modules are left out: identical files there are usually needed. Files are matched
+                                one by one, not as whole folders.
                             </div>
                         </div>
 

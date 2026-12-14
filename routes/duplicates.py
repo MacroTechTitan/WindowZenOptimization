@@ -11,9 +11,10 @@ from flask import Blueprint, jsonify, request
 
 from core import activity_log
 from core.util import log_activity, log_undo, format_bytes
+from core.walk import Cancelled
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
 from scanners.duplicates import scan_duplicates, duplicates_results
-from scanners.largefiles import suggested_roots
+from scanners.largefiles import drive_roots, suggested_roots
 
 bp = Blueprint("duplicates", __name__)
 
@@ -21,7 +22,7 @@ bp = Blueprint("duplicates", __name__)
 @bp.route("/api/duplicates/roots")
 def api_duplicates_roots():
     return jsonify({
-        "roots": suggested_roots(),
+        "roots": suggested_roots() + drive_roots(),
         "note": ("Only the folders you select are scanned. Windows and Program Files "
                  "are always excluded. Folder-level duplicate detection is not part "
                  "of this release."),
@@ -32,6 +33,8 @@ def api_duplicates_roots():
 def _run_scan(roots):
     try:
         scan_duplicates(roots)
+    except Cancelled:
+        duplicates_results.update({"status": "cancelled", "message": "Scan stopped. Nothing was changed."})
     except Exception as e:
         duplicates_results.update({"status": "error", "message": str(e)})
         log_activity(f"Duplicate Finder scan failed: {e}", "ERROR")
@@ -47,9 +50,17 @@ def api_duplicates_scan():
                         "message": "Select at least one folder to scan."}), 400
     if duplicates_results.get("status") == "scanning":
         return jsonify({"status": "already_running"})
-    duplicates_results.update({"status": "scanning", "groups": []})
+    duplicates_results.update({"status": "scanning", "stop": False, "checked": 0, "groups": []})
     threading.Thread(target=_run_scan, args=(roots,), daemon=True).start()
     return jsonify({"status": "scanning", "roots": roots})
+
+
+@bp.route("/api/duplicates/stop", methods=["POST"])
+def api_duplicates_stop():
+    if not request.is_json:
+        return jsonify({"status": "error", "message": "JSON request required."}), 400
+    duplicates_results["stop"] = True
+    return jsonify({"status": "ok"})
 
 
 @bp.route("/api/duplicates/report")

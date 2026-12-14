@@ -3299,6 +3299,23 @@ const App = {
             data-path="${escapeHtml(path)}" onclick="App.revealPath(this.dataset.path)">&#x1F4C2; ${escapeHtml(label || 'Open location')}</button>`;
     },
 
+    // Shared by the Large File and Duplicate finders while a scan runs.
+    _finderProgress(kind, rep) {
+        document.getElementById(`${kind}-list`).innerHTML =
+            `<div style="text-align:center;color:var(--text-muted);padding:24px;font-size:12px;">
+                ${Number(rep.checked || 0).toLocaleString()} files checked${kind === 'duplicates' ? ', then files of the same size are compared by content' : ''}. A whole drive can take a while.
+                <div style="margin-top:12px;"><button class="btn btn-outline btn-sm" onclick="App.finderStop('${kind}')">Stop</button></div>
+             </div>`;
+    },
+    async finderStop(kind) {
+        await fetch(`/api/${kind}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        this.showNotification('Stopping the scan…', 'info');
+    },
+    _finderStopped(kind, rep) {
+        document.getElementById(`${kind}-list`).innerHTML =
+            `<div style="text-align:center;color:var(--text-muted);padding:24px;font-size:12px;">${escapeHtml(rep.message || 'The scan did not finish.')}</div>`;
+    },
+
     // ── Custom folder picker (shared by all three finders) ────
     // kind is 'duplicates' | 'largefiles' | 'zerolength'; the finder's root
     // checkboxes are .<kind>-root inside #<kind>-roots.
@@ -3316,7 +3333,7 @@ const App = {
         try {
             const res = await fetch('/api/scan-roots/validate', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path })
+                body: JSON.stringify({ path, kind })
             });
             data = await res.json();
         } catch (e) {
@@ -4023,7 +4040,7 @@ const App = {
 
     async duplicatesScan() {
         const roots = Array.from(document.querySelectorAll('.duplicates-root:checked')).map(c => c.value);
-        if (!roots.length) { this.showNotification('Select at least one folder to scan', 'warning'); return; }
+        if (!roots.length) { this.showNotification('Select at least one folder or drive to scan', 'warning'); return; }
         const btn = document.getElementById('btn-duplicates-scan');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning…'; }
         document.getElementById('duplicates-list').innerHTML =
@@ -4043,10 +4060,11 @@ const App = {
             if (this._duplicatesPoller) clearInterval(this._duplicatesPoller);
             this._duplicatesPoller = setInterval(async () => {
                 const rep = await (await fetch('/api/duplicates/report')).json();
-                if (rep.status === 'scanning') return;
+                if (rep.status === 'scanning') { this._finderProgress('duplicates', rep); return; }
                 clearInterval(this._duplicatesPoller);
                 this._duplicatesPoller = null;
                 if (btn) { btn.disabled = false; btn.innerHTML = '🔍 Step 1 — Scan'; }
+                if (rep.status !== 'complete') { this._finderStopped('duplicates', rep); return; }
                 this._duplicatesReport = rep;
                 this.renderDuplicates();
             }, 1500);
@@ -4294,7 +4312,7 @@ const App = {
 
     async largefilesScan() {
         const roots = Array.from(document.querySelectorAll('.largefiles-root:checked')).map(c => c.value);
-        if (!roots.length) { this.showNotification('Select at least one folder to scan', 'warning'); return; }
+        if (!roots.length) { this.showNotification('Select at least one folder or drive to scan', 'warning'); return; }
         const threshold = parseInt(document.getElementById('largefiles-threshold')?.value || '500', 10);
         const btn = document.getElementById('btn-largefiles-scan');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning…'; }
@@ -4314,10 +4332,11 @@ const App = {
             if (this._largefilesPoller) clearInterval(this._largefilesPoller);
             this._largefilesPoller = setInterval(async () => {
                 const rep = await (await fetch('/api/largefiles/report')).json();
-                if (rep.status === 'scanning') return;
+                if (rep.status === 'scanning') { this._finderProgress('largefiles', rep); return; }
                 clearInterval(this._largefilesPoller);
                 this._largefilesPoller = null;
                 if (btn) { btn.disabled = false; btn.innerHTML = '🔍 Step 1 — Scan'; }
+                if (rep.status !== 'complete') { this._finderStopped('largefiles', rep); return; }
                 this._largefilesReport = rep;
                 this.renderLargefiles();
             }, 1200);

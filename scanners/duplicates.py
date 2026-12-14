@@ -20,12 +20,17 @@ from datetime import datetime
 
 from core.state import IS_WINDOWS
 from core.util import log_activity, format_bytes
-from core.safety import is_excluded_path, is_cloud_sync_path, is_cloud_placeholder
+from core.safety import is_excluded_path, is_cloud_sync_path
+from core.walk import Cancelled, scan_files
+from scanners.largefiles import accept_roots, progress
 
 CHUNK = 64 * 1024          # partial-hash window, head and tail
 READ_BLOCK = 1024 * 1024   # full-hash read block
 MIN_SIZE = 1024            # ignore trivially small files
 MAX_GROUPS = 300
+# Identical files in here are there on purpose: programs and projects need
+# each copy. Left out unless the user picks a folder inside one.
+SKIP_DIRS = ("AppData", ".git", "node_modules", ".venv", "venv", "site-packages")
 
 
 def _partial_hash(path, size):
@@ -65,57 +70,29 @@ duplicates_results = {
 _lock = threading.Lock()
 
 
-def _collect_candidates(roots):
-    """pass 0 — walk the selected roots, honouring exclusions."""
+def _collect_candidates(roots, tick=None):
+    """pass 0 — walk the selected roots. Online-only files never appear:
+    hashing one would make the sync client download it."""
     by_size = {}
-    for root in roots:
-        for dirpath, dirnames, filenames in os.walk(root):
-            keep = []
-            for d in dirnames:
-                sub = os.path.join(dirpath, d)
-                excluded, _ = is_excluded_path(sub)
-                if excluded or d.lower() in ("$recycle.bin", "system volume information"):
-                    continue
-                keep.append(d)
-            dirnames[:] = keep
-
-            for fname in filenames:
-                fp = os.path.join(dirpath, fname)
-                try:
-                    st = os.stat(fp)
-                except (OSError, PermissionError, ValueError):
-                    continue
-                if not os.path.isfile(fp) or st.st_size < MIN_SIZE:
-                    continue
-                # Hashing reads content, which would make the sync client
-                # download an online-only file. Never touch placeholders.
-                if is_cloud_placeholder(st):
-                    continue
-                by_size.setdefault(st.st_size, []).append((fp, st))
+    for fp, st in scan_files(roots, SKIP_DIRS, tick):
+        if st.st_size >= MIN_SIZE:
+            by_size.setdefault(st.st_size, []).append((fp, st))
     return by_size
 
 
 def scan_duplicates(roots, min_size=MIN_SIZE):
     """Report phase. Deletes nothing and never auto-selects a copy."""
-    accepted, skipped = [], []
-    for r in roots or []:
-        if not r:
-            continue
-        excluded, reason = is_excluded_path(r)
-        if excluded:
-            skipped.append({"path": r, "reason": reason})
-            log_activity(f"Duplicate Finder: skipping protected root {r}", "WARN")
-            continue
-        if not os.path.isdir(r):
-            skipped.append({"path": r, "reason": "not a directory"})
-            continue
-        accepted.append(r)
+    accepted, skipped = accept_roots(roots, "Duplicate Finder")
+
+    def check_stop():
+        if duplicates_results.get("stop"):
+            raise Cancelled()
 
     log_activity(f"Duplicate Finder: scanning {len(accepted)} root(s) — "
                  f"pass 1 of 3 (group by size)", "TASK")
 
     # ── pass 1: size ───────────────────────────────────────────
-    by_size = _collect_candidates(accepted)
+    by_size = _collect_candidates(accepted, progress(duplicates_results))
     size_groups = {s: v for s, v in by_size.items()
                    if len(v) > 1 and s >= max(min_size, MIN_SIZE)}
     pass1_files = sum(len(v) for v in size_groups.values())
@@ -128,6 +105,7 @@ def scan_duplicates(roots, min_size=MIN_SIZE):
     for size, entries in size_groups.items():
         buckets = {}
         for fp, st in entries:
+            check_stop()
             try:
                 ph = _partial_hash(fp, size)
                 hashed += 1
@@ -146,6 +124,7 @@ def scan_duplicates(roots, min_size=MIN_SIZE):
     for (size, _ph), members in partial_groups.items():
         buckets = {}
         for fp, st in members:
+            check_stop()
             try:
                 fh = _full_hash(fp)
                 hashed += 1

@@ -2643,16 +2643,12 @@ const App = {
         el.innerHTML = tasks.map((t, i) => {
             const tc = typeColors[t.type] || 'var(--text-muted)';
             return `<div style="display:flex;align-items:center;gap:12px;padding:12px 0;${i < tasks.length-1 ? 'border-bottom:1px solid rgba(255,255,255,0.05)' : ''};flex-wrap:wrap;">
-                <label class="toggle" title="${t.enabled ? 'Enabled' : 'Disabled'}">
-                    <input type="checkbox" ${t.enabled ? 'checked' : ''} onchange="App.toggleMaintenanceTask('${esc(t.id)}', this.checked)">
-                    <span class="toggle-slider"></span>
-                </label>
                 <div style="flex:1;min-width:180px;">
                     <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${esc(t.name)}</div>
                     <div style="font-size:11px;color:var(--text-secondary);">${esc(t.description)}</div>
                     <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
                         <span style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 8px;border:1px solid ${tc};color:${tc};border-radius:4px;text-transform:uppercase;">${esc(t.type)}</span>
-                        <span style="font-size:11px;color:var(--text-muted);">${scheduleLabel(t)}</span>
+                        <span style="font-size:11px;color:var(--text-muted);">Suggested: ${scheduleLabel(t)}</span>
                         ${t.last_run ? `<span style="font-size:10px;color:var(--text-muted);">Last run: ${esc(t.last_run.slice(0,10))}</span>` : ''}
                         ${t.run_count ? `<span style="font-size:10px;color:var(--text-muted);">(${esc(t.run_count)} runs)</span>` : ''}
                     </div>
@@ -2683,11 +2679,6 @@ const App = {
                 ${findings ? `<div style="font-size:11px;color:var(--text-secondary);font-family:'JetBrains Mono',monospace;">${findings}</div>` : ''}
             </div>`;
         }).join('');
-    },
-
-    async toggleMaintenanceTask(id, enabled) {
-        await fetch('/api/maintenance/tasks/toggle', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id, enabled}) });
-        this.showNotification(`Task ${enabled ? 'enabled' : 'disabled'}`, 'success');
     },
 
     async runMaintenanceTask(id, name) {

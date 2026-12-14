@@ -25,3 +25,6 @@
 textarea.tk-input { resize: vertical; }
 .tk-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .tk-row > .tk-input { flex: 1 1 240px; width: auto; }
+
+/* A switch inside a table cell has no flex parent to give it a size. */
+.aiw-table .toggle { display: inline-block; }

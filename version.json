@@ -1,19 +1,21 @@
 {
-  "version": "1.4.0",
-  "build": 140,
-  "release_date": "2026-12-04",
+  "version": "1.5.0",
+  "build": 150,
+  "release_date": "2026-12-13",
   "channel": "stable",
   "changelog": [
-    "Scan Everything: one pass over junk, caches, large and duplicate files, old installers, startup programs and security settings, with one recommendation list",
-    "One-click Optimize: safe temp and cache items are pre-selected; anything touching your files or settings is only cleaned if you tick it, after a restore point",
-    "Deep Clean frees space right away: regenerable temp and cache files are deleted permanently inside the allowlist; results show exactly what was removed and what was skipped",
-    "Cleaners report only what they really removed, with live progress and a result panel (freed now vs Recycle Bin, per category, activity log)",
-    "Scheduled auto-clean is off by default and opt-in; when on it only touches regenerable temp and cache files",
-    "Every action button shows a busy state, can't be double-clicked, and confirms the outcome",
-    "Visual polish: consistent chips and buttons, loading placeholders, narrow-window layout fixes"
+    "In-app updates: the installer is downloaded and its signature and publisher are checked before it can run",
+    "Malware scan with ClamAV, downloaded on first use. Findings go to a quarantine you can restore from; nothing is deleted by itself",
+    "Network toolkit on one page, plus an activity monitor for memory, CPU and connections",
+    "Startup Manager, background services and scheduled tasks: switch items off and put them back; security, driver and Windows items are protected",
+    "Drive health with Windows' own SSD retrim, power plans, battery health and temperatures where the PC reports them",
+    "Unused app and leftover finder, and large and duplicate file finders for whole drives. Removed files go to the Recycle Bin",
+    "Privacy cleaner for browser data and Windows traces on this PC",
+    "Opt-in scheduled maintenance that works when the app is closed; off until you create it",
+    "Everyday utilities, a list of useful free tools, and an audit log you can search and export"
   ],
   "download_url": "https://windowzen.macrotechtitan.com/static/downloads/latest.zip",
-  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.4.0/MTT_InfiniteOptimizer_Setup_v1.4.0.exe",
+  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.5.0/MTT_InfiniteOptimizer_Setup_v1.5.0.exe",
   "min_supported_version": "1.0.0",
   "update_server": "https://windowzen.macrotechtitan.com/updates/version.json"
 }

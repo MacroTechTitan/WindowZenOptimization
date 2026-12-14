@@ -160,6 +160,8 @@ def delete(item_id):
 
 @register_undo("quarantine")
 def _undo(details):
+    if not any(r["id"] == details.get("id") for r in items()):
+        return True, "That file is no longer in quarantine"
     try:
         return True, f"Restored {restore(details.get('id', ''))}"
     except OSError as e:

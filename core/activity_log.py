@@ -87,6 +87,8 @@ OPERATION_LABELS = {
     "quarantine": "Files quarantined",
     "quarantine_restore": "Quarantined files restored",
     "quarantine_delete": "Quarantined files deleted",
+    "background_disable": "Background items disabled",
+    "background_restore": "Background items restored",
 }
 
 # Where an item went, by the action the deleter reported.

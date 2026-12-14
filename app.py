@@ -132,6 +132,9 @@ app.register_blueprint(nettools_bp)
 from routes.activity import bp as activity_bp
 app.register_blueprint(activity_bp)
 
+from routes.background import bp as background_bp
+app.register_blueprint(background_bp)
+
 
 from core.email import RELEASES_URL
 

@@ -356,5 +356,51 @@
         },
     });
 
+    // ── #5 Background services and scheduled tasks ────────────
+    tkAdd({
+        async tkBackground() {
+            const d = await this._aiwGet('/api/background/scan');
+            this._tkBg = {};
+            d.services.concat(d.tasks).forEach(r => { this._tkBg[r.key] = r.display; });
+            const pick = { label: '', html: r => r.offer ? `<input type="checkbox" class="tk-bg-pick" value="${esc(r.key)}" aria-label="Select ${esc(r.display)}">` : '' };
+            const name = { label: 'Name', html: r => `${esc(r.display)}<span class="aiw-sub">${esc(r.publisher || 'Unknown publisher')}</span>` +
+                (r.reason ? `<span class="aiw-sub">Not offered: ${esc(r.reason)}</span>` : '') +
+                (r.caution ? `<span class="aiw-sub" style="color:var(--accent-yellow);">${esc(r.caution)}</span>` : '') };
+            const muted = r => r.offer ? '' : 'aiw-muted';
+            el('tk-bg-disabled').innerHTML = d.disabled.length ? `<div class="aiw-section-title">Disabled by this app</div>` + this._aiwTable([
+                { label: 'Item', html: r => esc(r.display) },
+                { label: 'Type', html: r => r.kind === 'service' ? 'Service' : 'Scheduled task' },
+                { label: 'Changed', html: r => esc(r.changed_at) },
+                { label: '', html: r => `<button class="btn btn-outline btn-sm" data-key="${esc(r.key)}" onclick="App.tkBackgroundRestore(this.dataset.key)">Restore</button>` },
+            ], d.disabled) : '';
+            el('tk-bg-list').innerHTML = (d.elevated ? '' : this._aiwNote('Changing services needs administrator rights, and this app is not running as administrator now.', 'warn')) +
+                '<div class="aiw-section-title" style="margin-top:14px;">Services</div>' + (this._aiwTable([pick, name,
+                    { label: 'Starts', html: r => esc(r.start) },
+                    { label: 'Running', html: r => r.running ? 'Yes' : 'No' },
+                    { label: 'Memory', num: true, html: r => esc(r.memory_fmt || '—') },
+                ], d.services, muted) || this._aiwEmpty('No services from installed apps were found.')) +
+                '<div class="aiw-section-title" style="margin-top:14px;">Scheduled tasks</div>' + (d.tasks_ok ? (this._aiwTable([pick, name,
+                    { label: 'Runs', html: r => esc(r.start) },
+                    { label: 'Last run', html: r => esc(r.last_run || '—') },
+                    { label: 'Next run', html: r => esc(r.next_run || '—') },
+                ], d.tasks, muted) || this._aiwEmpty('No tasks from installed apps were found.')) : this._aiwNote('Windows did not return the task list.', 'bad'));
+        },
+
+        async _tkBgChange(url, keys) {
+            const { data } = await this._aiwPost(url, { keys, confirm: true });
+            el('tk-bg-result').innerHTML = this._aiwNote(esc(data.message) + (data.errors && data.errors.length ? '<br>' + this._tkRows(data.errors) : ''), data.status === 'ok' ? 'ok' : 'bad');
+            this.showNotification(data.message, data.status === 'ok' ? 'success' : 'error');
+            await this.tkBackground();
+        },
+
+        async tkBackgroundDisable() {
+            const keys = this._aiwChecked('tk-bg-pick');
+            if (!keys.length) { this.showNotification('Select at least one item', 'warn'); return; }
+            if (!confirm(`Disable ${keys.length} background item(s)?\n\n${keys.map(k => '• ' + this._tkBg[k]).join('\n')}\n\nYou can restore each one here or from the Undo log.`)) return;
+            await this._tkBgChange('/api/background/disable', keys);
+        },
+        async tkBackgroundRestore(key) { await this._tkBgChange('/api/background/restore', [key]); },
+    });
+
     // [v1.5 features append above this line]
 })();

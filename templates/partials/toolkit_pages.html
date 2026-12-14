@@ -64,4 +64,22 @@
                     </div>
                 </div>
             </div>
+            <!-- BACKGROUND SERVICES + TASKS (#5) -->
+            <div class="page" id="page-tk-background">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F6E0; Background Services &amp; Scheduled Tasks</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" onclick="App.tkBackground()">&#x1F50D; Scan</button>
+                            <button class="btn btn-danger" onclick="App.tkBackgroundDisable()">Disable selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">These run in the background and start automatically. Disabling unneeded ones frees memory and reduces startup load. Nothing is deleted: a service is set to Manual (a running one stays running until the next restart), a task is switched off, and both can be put back exactly as they were. Windows, security, network, audio, graphics and driver items are never offered.</div>
+                        <div id="tk-bg-result"></div>
+                        <div id="tk-bg-disabled"></div>
+                        <div id="tk-bg-list"><div class="aiw-empty">Press <strong>Scan</strong> to list what installed apps run in the background.</div></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

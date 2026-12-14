@@ -1,0 +1,36 @@
+                <!-- Network toolkit (#3): measurements and details, read-only -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4F6; Speed Test</span>
+                        <div class="btn-group"><button class="btn btn-primary" onclick="App.tkSpeedTest()">&#x25B6; Measure</button></div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note" id="tk-speed-note">Measures your connection to Cloudflare&rsquo;s nearest test server right now. WindowZen does not change your connection&rsquo;s speed. Takes about 20 seconds and can use up to 400&nbsp;MB of data on a fast line.</div>
+                        <div id="tk-speed"></div>
+                    </div>
+                </div>
+                <div class="panel tk-panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F5A7; My Connection</span>
+                        <div class="btn-group">
+                            <button class="btn btn-outline" onclick="App.tkPublicIp()">Look up public IP</button>
+                            <button class="btn btn-outline" onclick="App.tkConnection()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div id="tk-public-ip"></div>
+                        <div id="tk-connection"></div>
+                    </div>
+                </div>
+                <div class="panel tk-panel" style="margin-bottom:16px;">
+                    <div class="panel-header"><span class="panel-title">&#x1F4CD; Ping &amp; Traceroute</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-actions">
+                            <input type="text" class="aiw-input" id="tk-probe-host" placeholder="example.com or 1.1.1.1" style="flex:1;min-width:200px;max-width:340px;">
+                            <button class="btn btn-primary" onclick="App.tkProbe('ping')">Ping</button>
+                            <button class="btn" onclick="App.tkProbe('trace')">Traceroute</button>
+                            <button class="btn btn-outline" onclick="App.tkProbeStop()">Stop</button>
+                        </div>
+                        <div id="tk-probe"></div>
+                    </div>
+                </div>

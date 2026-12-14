@@ -255,5 +255,64 @@
         },
     });
 
+    // ── #3 Network toolkit ────────────────────────────────────
+    // The former Internet Optimizer page is part of Network now.
+    const showAnyPage = App.showPage;
+    App.showPage = function (page) { showAnyPage.call(this, page === 'internet' ? 'network' : page); };
+    onShow.network = function () {
+        if (!this._netDiag) this.netDiagnose();
+        if (!this._tkConn) this.tkConnection();
+    };
+    tkAdd({
+        async tkSpeedTest() {
+            const box = el('tk-speed');
+            const r = await this._aiwPost('/api/net/speed-test', {});
+            if (r.status !== 200) { box.innerHTML = fail(r.data); return; }
+            await new Promise(done => this._aiwPoll('/api/net/speed-test', d => {
+                if (d.status === 'running') box.innerHTML = this._progressHtml('Measuring', d.progress, d.message);
+                return d.status !== 'running';
+            }, d => {
+                const m = d.result;
+                box.innerHTML = d.status !== 'done' ? fail(d) : `<div class="aiw-cards">
+                    ${[['Download', m.down_mbps, 'Mbps'], ['Upload', m.up_mbps, 'Mbps'], ['Latency', m.ping_ms, 'ms']].map(([k, v, u]) =>
+                        `<div class="aiw-card"><div class="aiw-sub">${k}</div><div class="tk-big">${esc(v)} <small>${u}</small></div></div>`).join('')}
+                    </div><div class="aiw-sub">Jitter ${esc(m.jitter_ms)} ms · used ${esc(m.data_used)} · measured ${esc(m.measured_at)}</div>${m.unsteady ? this._aiwNote('The test server paused or refused part of this test, so these numbers may be lower than your real speed. Wait a few minutes and measure again.', 'warn') : ''}`;
+                this.showNotification(d.status === 'done' ? 'Speed measured' : 'The speed test did not finish', d.status === 'done' ? 'success' : 'error');
+                done();
+            }, 500));
+        },
+
+        async tkConnection() {
+            const d = await this._aiwGet('/api/net/connection');
+            this._tkConn = true;
+            const list = v => v.length ? v.map(esc).join('<br>') : '—';
+            el('tk-connection').innerHTML = this._aiwTable([
+                { label: 'Adapter', html: r => `${esc(r.name)}<span class="aiw-sub">${esc(r.description)}</span>` },
+                { label: 'State', html: r => `${this._aiwFlag(r.connected ? 'good' : 'unknown', r.connected ? 'Connected' : (r.status || 'Unknown'))}<span class="aiw-sub">${esc(r.link)}</span>` },
+                { label: 'Local IP', mono: true, html: r => list(r.ipv4.concat(r.ipv6)) },
+                { label: 'Gateway', mono: true, html: r => list(r.gateway) },
+                { label: 'DNS servers', mono: true, html: r => list(r.dns) },
+            ], d.adapters, r => r.connected ? '' : 'aiw-muted') || this._aiwEmpty('Windows did not return any adapter details.');
+        },
+
+        async tkPublicIp() {
+            const { status, data } = await this._aiwPost('/api/net/public-ip', {});
+            el('tk-public-ip').innerHTML = status === 200
+                ? this._aiwNote(`Public IP: <strong>${esc(data.ip)}</strong>${data.country ? ` (${esc(data.country)})` : ''}. This is the address websites see.`)
+                : fail(data);
+        },
+
+        async tkProbe(kind) {
+            const box = el('tk-probe');
+            const r = await this._aiwPost('/api/net/probe', { kind, host: el('tk-probe-host').value });
+            if (r.status !== 200) { box.innerHTML = fail(r.data); return; }
+            const draw = d => {
+                box.innerHTML = (d.summary ? this._aiwNote(esc(d.summary), d.status === 'done' ? '' : 'warn') : '') + `<div class="tk-pre">${esc(d.output || 'Waiting for the first reply…')}</div>`;
+            };
+            await new Promise(done => this._aiwPoll('/api/net/probe', d => { draw(d); return d.status !== 'running'; }, () => done(), 700));
+        },
+        async tkProbeStop() { await this._aiwPost('/api/net/probe', { cancel: true }); },
+    });
+
     // [v1.5 features append above this line]
 })();

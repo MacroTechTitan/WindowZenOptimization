@@ -126,6 +126,9 @@ app.register_blueprint(updates_bp)
 from routes.malware import bp as malware_bp
 app.register_blueprint(malware_bp)
 
+from routes.nettools import bp as nettools_bp
+app.register_blueprint(nettools_bp)
+
 
 from core.email import RELEASES_URL
 

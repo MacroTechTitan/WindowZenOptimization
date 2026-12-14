@@ -17,16 +17,37 @@ bp = Blueprint("promos", __name__)
 BRAND_URL = "https://macrotechtitan.com"
 
 
-def _load_promos():
-    path = os.path.join(current_app.static_folder, "branding", "promos.json")
+def _load_list(name):
+    path = os.path.join(current_app.static_folder, "branding", name)
     try:
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
     except (OSError, ValueError) as e:
-        log_activity(f"Could not read promos.json: {e}", "WARN")
+        log_activity(f"Could not read {name}: {e}", "WARN")
         return []
+    return raw if isinstance(raw, list) else []
+
+
+def _load_tools():
+    """Useful free tools, edited in static/branding/useful_tools.json."""
+    tools = []
+    for t in _load_list("useful_tools.json"):
+        if not isinstance(t, dict):
+            continue
+        row = {k: str(t.get(k, "")).strip() for k in ("category", "name", "what", "url")}
+        if row["name"] and row["url"].startswith("https://"):
+            tools.append(row)
+    return tools
+
+
+@bp.route("/api/useful-tools")
+def api_useful_tools():
+    return jsonify({"tools": _load_tools()})
+
+
+def _load_promos():
     promos = []
-    for p in raw if isinstance(raw, list) else []:
+    for p in _load_list("promos.json"):
         if not isinstance(p, dict):
             continue
         text, url = str(p.get("text", "")).strip(), str(p.get("url", "")).strip()
@@ -42,10 +63,10 @@ def api_promos():
 
 @bp.route("/api/promos/open", methods=["POST"])
 def api_promos_open():
-    """Open a banner link in the system browser, not the app webview.
-    Only URLs from promos.json (or the brand link) are accepted."""
+    """Open a listed link in the system browser, not the app webview. Only URLs
+    from promos.json, useful_tools.json or the brand link are accepted."""
     url = str((request.get_json(silent=True) or {}).get("url", ""))
-    allowed = {p["url"] for p in _load_promos()} | {BRAND_URL}
+    allowed = {p["url"] for p in _load_promos() + _load_tools()} | {BRAND_URL}
     if url not in allowed:
         return jsonify({"status": "error", "message": "URL is not a known promo link"}), 400
     try:

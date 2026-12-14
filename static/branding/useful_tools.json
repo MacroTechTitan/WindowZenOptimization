@@ -1,0 +1,18 @@
+[
+  {"category": "Internet speed", "name": "Cloudflare Speed Test", "what": "Measures download, upload, latency and jitter in the browser.", "url": "https://speed.cloudflare.com/"},
+  {"category": "Internet speed", "name": "Fast.com", "what": "Netflix's one-page download speed check.", "url": "https://fast.com/"},
+  {"category": "Internet speed", "name": "M-Lab Speed Test", "what": "Open-source speed test. Publishes results, including your IP address, as open research data.", "url": "https://speed.measurementlab.net/"},
+  {"category": "DNS", "name": "DNS Checker", "what": "Shows what DNS servers around the world return for a domain.", "url": "https://dnschecker.org/"},
+  {"category": "DNS", "name": "Quad9", "what": "Free DNS service that blocks known malicious domains. Setup guides for Windows.", "url": "https://quad9.net/"},
+  {"category": "Passwords and accounts", "name": "Bitwarden", "what": "Open-source password manager. The free plan covers personal use; paid plans exist.", "url": "https://bitwarden.com/"},
+  {"category": "Passwords and accounts", "name": "KeePassXC", "what": "Open-source password manager that keeps everything in a file on your PC.", "url": "https://keepassxc.org/"},
+  {"category": "Passwords and accounts", "name": "Have I Been Pwned", "what": "Tells you whether an email address appears in known data breaches.", "url": "https://haveibeenpwned.com/"},
+  {"category": "Security", "name": "VirusTotal", "what": "Checks a file or link with many scanners. Uploaded files are shared with security companies, so do not upload private files.", "url": "https://www.virustotal.com/"},
+  {"category": "Security", "name": "Microsoft Safety Scanner", "what": "Microsoft's free scanner for a second opinion. Run it on demand; it expires after 10 days.", "url": "https://learn.microsoft.com/en-us/defender-endpoint/safety-scanner-download"},
+  {"category": "Windows help", "name": "Windows release health", "what": "Microsoft's list of known issues in current Windows updates.", "url": "https://learn.microsoft.com/en-us/windows/release-health/"},
+  {"category": "Windows help", "name": "Microsoft Support: Windows", "what": "Official how-to and troubleshooting articles.", "url": "https://support.microsoft.com/windows"},
+  {"category": "Windows help", "name": "Sysinternals", "what": "Microsoft's advanced troubleshooting tools, including Autoruns and Process Explorer.", "url": "https://learn.microsoft.com/en-us/sysinternals/"},
+  {"category": "Hardware checks", "name": "Memtest86+", "what": "Open-source memory test that runs from a USB stick before Windows starts.", "url": "https://www.memtest.org/"},
+  {"category": "Hardware checks", "name": "CrystalDiskInfo", "what": "Reads the health data drives report about themselves.", "url": "https://crystalmark.info/en/software/crystaldiskinfo/"},
+  {"category": "Everyday tools", "name": "7-Zip", "what": "Open-source file archiver that opens most archive types.", "url": "https://www.7-zip.org/"}
+]

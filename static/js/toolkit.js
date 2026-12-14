@@ -496,5 +496,25 @@
         },
     });
 
+    // ── #8 Useful free tools ──────────────────────────────────
+    onShow['tk-tools'] = function () { this.tkTools(); };
+    tkAdd({
+        async tkTools() {
+            const { tools } = await this._aiwGet('/api/useful-tools');
+            const groups = {};
+            tools.forEach(t => { (groups[t.category || 'Other'] = groups[t.category || 'Other'] || []).push(t); });
+            el('tk-tools').innerHTML = Object.entries(groups).map(([name, list]) =>
+                `<div class="aiw-section-title" style="margin-top:14px;">${esc(name)}</div>` + this._aiwTable([
+                    { label: 'Tool', html: t => `<strong>${esc(t.name)}</strong><span class="aiw-sub">${esc(t.url)}</span>` },
+                    { label: 'What it does', html: t => esc(t.what) },
+                    { label: '', html: t => `<button class="btn btn-outline btn-sm" data-url="${esc(t.url)}" onclick="App.tkOpenLink(this.dataset.url)">Open</button>` },
+                ], list)).join('') || this._aiwEmpty('The tool list could not be read.');
+        },
+        async tkOpenLink(url) {
+            const r = await this._aiwPost('/api/promos/open', { url });
+            if (r.status !== 200) this.showNotification(r.data.message || 'The link could not be opened', 'error');
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

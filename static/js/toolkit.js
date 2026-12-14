@@ -674,5 +674,39 @@
         },
     });
 
+    // ── #12 Privacy cleaner ───────────────────────────────────
+    tkAdd({
+        async tkPrivacy() {
+            const d = await this._aiwGet('/api/privacy/scan');
+            this._tkPriv = {};
+            const groups = {};
+            d.items.forEach(i => { this._tkPriv[i.id] = i; (groups[i.group] = groups[i.group] || []).push(i); });
+            el('tk-privacy').innerHTML = Object.entries(groups).map(([name, list]) =>
+                `<div class="aiw-section-title" style="margin-top:14px;">${esc(name)}</div>` +
+                (list.some(i => i.running) ? this._aiwNote(`${esc(name)} is running. Cookies and history are left alone until you close it, and cache files in use are skipped. This app will not close it for you.`, 'warn') : '') +
+                this._aiwTable([
+                    { label: '', html: i => `<input type="checkbox" class="tk-priv-pick" value="${esc(i.id)}" aria-label="${esc(name + ' ' + i.label)}" ${i.running && i.must_close ? 'disabled' : ''}>` },
+                    { label: 'What', html: i => `${esc(i.label)}<span class="aiw-sub">${esc(i.note)}</span>` },
+                    { label: 'Amount', num: true, html: i => esc(i.amount || '—') },
+                ], list)).join('') || this._aiwEmpty('Nothing to show.');
+        },
+
+        async tkPrivacyClear() {
+            const ids = this._aiwChecked('tk-priv-pick');
+            if (!ids.length) { this.showNotification('Select at least one item', 'warn'); return; }
+            const names = ids.map(i => `• ${this._tkPriv[i].group}: ${this._tkPriv[i].label}`).join('\n');
+            const signOut = ids.some(i => i.endsWith(':cookies')) ? '\n\nClearing cookies signs you out of websites.' : '';
+            if (!confirm(`Permanently clear these?\n\n${names}${signOut}\n\nThis cannot be undone.`)) return;
+            const box = el('tk-privacy-result');
+            box.innerHTML = this._aiwNote('⏳ Creating a restore point, then clearing…');
+            const { data: d } = await this._aiwPostGuarded('/api/privacy/clear', { ids, confirm: true });
+            if (d.status !== 'ok') { box.innerHTML = this._aiwNote(esc(d.message || 'Nothing was cleared.'), 'warn'); return; }
+            box.innerHTML = this._aiwNote(`<strong>${esc(d.message)}</strong>` + d.rows.map(r => `<br>${esc(r.label)}: ${r.error ? esc(r.error) : r.count ? 'cleared' : 'nothing to clear'}` +
+                (r.skipped && !r.error ? ` (${r.skipped} file(s) in use were skipped)` : '')).join(''), d.rows.some(r => r.error) ? 'warn' : 'ok');
+            await this.tkPrivacy();
+            await this.showCleanupResult('tk-privacy-result');
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

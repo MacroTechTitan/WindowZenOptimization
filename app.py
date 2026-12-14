@@ -144,6 +144,9 @@ app.register_blueprint(leftovers_bp)
 from routes.utilities import bp as utilities_bp
 app.register_blueprint(utilities_bp)
 
+from routes.privacy import bp as privacy_bp
+app.register_blueprint(privacy_bp)
+
 
 from core.email import RELEASES_URL
 

@@ -88,6 +88,7 @@ OPERATION_LABELS = {
     "quarantine": "Files quarantined",
     "quarantine_restore": "Quarantined files restored",
     "quarantine_delete": "Quarantined files deleted",
+    "privacy_clean": "Privacy cleaner",
     "startup_change": "Startup item changed",
     "recycle_bin_empty": "Recycle Bin emptied",
     "leftovers": "Leftover files removed",

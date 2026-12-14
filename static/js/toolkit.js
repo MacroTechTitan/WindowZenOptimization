@@ -131,5 +131,129 @@
     });
     document.addEventListener('DOMContentLoaded', () => setTimeout(() => App._updateOnLaunch(), 4000));
 
+    // ── Shared: Windows file/folder picker ────────────────────
+    tkAdd({
+        async tkPick(inputId, kind) {
+            const r = await this._aiwPost('/api/pick-path', { kind });
+            if (r.data.path) el(inputId).value = r.data.path;
+            else if (!r.data.available) this.showNotification('The picker needs the desktop window. Type or paste the path instead.', 'info');
+        },
+
+        _tkRows(list, what) {
+            return list.map(e => `${esc(e.path)}: ${esc(e.error || e.reason)}`).join('<br>') || what || '';
+        },
+    });
+
+    // ── #2 Malware scan ───────────────────────────────────────
+    onShow['tk-malware'] = function () { this.tkMalStatus(); this.tkQuarantineList(); };
+    tkAdd({
+        async tkMalStatus() {
+            const d = await this._aiwGet('/api/malware/status');
+            el('tk-mal-scope').textContent = d.scope;
+            const ready = d.installed && d.database_ready;
+            el('tk-mal-controls').style.display = ready ? '' : 'none';
+            el('tk-mal-setup').innerHTML = ready
+                ? `<div class="aiw-actions"><span class="aiw-sub">ClamAV ${esc(d.engine_version)} · signatures from ${esc(d.database_date)}${d.database_stale ? ' · <span style="color:var(--accent-yellow);">older than a week, update them before scanning</span>' : ''}</span>
+                     <button class="btn btn-outline btn-sm" onclick="App.tkMalUpdate()">Update signatures</button></div>
+                   <label class="tk-check"><input type="checkbox" ${d.auto_update ? 'checked' : ''} onchange="App.tkMalAuto(this.checked)"> Update signatures daily while this app is open</label>`
+                : `<div class="aiw-note">The scanner is not set up yet. It downloads ClamAV and its signature database from the ClamAV project: about <strong>${esc(d.download_size)}</strong>, one time. After that, scans work offline. A scan uses roughly 1&nbsp;GB of memory while it runs.</div>
+                   <div class="aiw-actions"><button class="btn btn-primary" onclick="App.tkMalSetup('${esc(d.download_size)}')">&#x2B07; Set up scanner…</button></div>`;
+            this._tkMalJob(d.job);
+            if (d.job.status === 'running') this._tkMalWatch();
+        },
+
+        _tkMalJob(j) {
+            const title = { setup: 'Downloading scanner components', update: 'Updating signatures', scan: 'Scanning' }[j.kind] || '';
+            el('tk-mal-job').innerHTML = j.status === 'running'
+                ? this._progressHtml(title, j.progress, j.message) +
+                  '<div class="aiw-actions"><button class="btn btn-outline btn-sm" onclick="App.tkMalCancel()">Cancel</button></div>'
+                : (j.status === 'failed' ? this._aiwNote(esc(j.message), 'bad')
+                    : j.status === 'cancelled' ? this._aiwNote('Cancelled.', 'warn') : '');
+            if (j.kind === 'scan' && j.status === 'done') this._tkMalFindings(j);
+            else if (j.status === 'running') el('tk-mal-result').innerHTML = '';
+        },
+
+        _tkMalWatch() {
+            return new Promise(done => this._aiwPoll('/api/malware/status', d => {
+                this._tkMalJob(d.job);
+                return d.job.status !== 'running';
+            }, d => { if (d.job.kind !== 'scan') this.tkMalStatus(); done(d.job); }, 900));
+        },
+
+        async _tkMalStart(url, body) {
+            const r = await this._aiwPost(url, body);
+            if (r.status !== 200) { el('tk-mal-job').innerHTML = fail(r.data); return null; }
+            const job = await this._tkMalWatch();
+            this.showNotification(job.message, job.status === 'done' && !(job.findings || []).length ? 'success' : 'warn');
+            return job;
+        },
+
+        async tkMalSetup(size) {
+            if (!confirm(`Download the ClamAV scanner and its signature database (about ${size})?`)) return;
+            await this._tkMalStart('/api/malware/setup', { confirm: true });
+        },
+        async tkMalUpdate() { await this._tkMalStart('/api/malware/update', {}); },
+        async tkMalScan(preset) {
+            const path = preset || el('tk-mal-path').value.trim();
+            if (!path) { this.showNotification('Choose a file or folder first', 'warn'); return; }
+            await this._tkMalStart('/api/malware/scan', { path });
+        },
+        async tkMalCancel() { await this._aiwPost('/api/malware/cancel', {}); },
+        async tkMalAuto(enabled) {
+            await this._aiwPost('/api/malware/auto-update', { enabled });
+            this.showNotification(`Daily signature updates ${enabled ? 'on' : 'off'}`);
+        },
+
+        _tkMalFindings(j) {
+            const s = j.summary || {}, f = (j.findings || []).filter(x => x.state === 'found');
+            const notes = [];
+            if (s.not_scanned) notes.push(`${s.not_scanned} file(s) could not be read (in use, or they need administrator rights)`);
+            if (s.unreadable_folders) notes.push(`${s.unreadable_folders} folder(s) could not be opened`);
+            if (s.cloud_only) notes.push(`${s.cloud_only} online-only cloud file(s) were skipped so they would not be downloaded`);
+            if (s.truncated) notes.push('the folder is very large, so only the first 300,000 files were scanned');
+            notes.push('files over 500 MB are not checked in full');
+            el('tk-mal-result').innerHTML =
+                this._aiwNote(`<strong>${esc(j.message)}</strong><br>${esc(j.target || '')}<br>Note: ${notes.map(esc).join('; ')}.`, (j.findings || []).length ? 'bad' : 'ok') +
+                (f.length ? this._aiwTable([
+                    { label: '', html: r => `<input type="checkbox" class="tk-mal-pick" value="${esc(r.path)}">` },
+                    { label: 'File', mono: true, html: r => esc(r.path) },
+                    { label: 'Detection', html: r => esc(r.detection) },
+                    { label: 'Size', num: true, html: r => esc(r.size_fmt) },
+                ], f) + '<div class="aiw-actions"><button class="btn btn-danger" onclick="App.tkMalQuarantine()">Move selected to quarantine…</button></div>' : '');
+        },
+
+        async tkMalQuarantine() {
+            const paths = this._aiwChecked('tk-mal-pick');
+            if (!paths.length) { this.showNotification('Select at least one file', 'warn'); return; }
+            if (!confirm(`Move ${paths.length} file(s) to quarantine?\n\nThey stop being usable where they are. You can restore them from the Quarantine list.`)) return;
+            const { data } = await this._aiwPost('/api/malware/quarantine', { paths, confirm: true });
+            await this.tkMalStatus();
+            el('tk-mal-job').innerHTML = this._aiwNote(esc(data.message) + (data.errors && data.errors.length ? '<br>' + this._tkRows(data.errors) : ''), data.status === 'ok' ? 'ok' : 'bad');
+            this.tkQuarantineList();
+        },
+
+        async tkQuarantineList() {
+            const d = await this._aiwGet('/api/malware/quarantine');
+            el('tk-quarantine').innerHTML = this._aiwTable([
+                { label: '', html: r => `<input type="checkbox" class="tk-q-pick" value="${esc(r.id)}">` },
+                { label: 'Original location', mono: true, html: r => esc(r.path) },
+                { label: 'Detection', html: r => esc(r.detection) },
+                { label: 'Size', num: true, html: r => esc(r.size_fmt) },
+                { label: 'Quarantined', html: r => esc(r.quarantined_at) },
+            ], d.items) || this._aiwEmpty('Quarantine is empty.');
+        },
+
+        async tkQuarantineAction(action) {
+            const ids = this._aiwChecked('tk-q-pick');
+            if (!ids.length) { this.showNotification('Select at least one item', 'warn'); return; }
+            if (!confirm(action === 'restore'
+                ? `Restore ${ids.length} file(s) to where they were?\n\nOnly do this if you trust them: ClamAV flagged them.`
+                : `Permanently delete ${ids.length} quarantined file(s)?\n\nThis cannot be undone.`)) return;
+            const { data } = await this._aiwPost(`/api/malware/quarantine/${action}`, { ids, confirm: true });
+            this.showNotification(data.message, data.status === 'ok' ? 'success' : 'error');
+            await this.tkQuarantineList();
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

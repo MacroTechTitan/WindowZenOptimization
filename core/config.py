@@ -27,6 +27,7 @@ DEFAULT_SETTINGS = {
     "clean_windows_update": False,
     "clean_windows_old": False,
     "clean_old_logs": True,
+    "clamav_auto_update": False,     # opt-in daily signature refresh (v1.5)
     "activity_tracking": True,
     "break_reminder_minutes": 40,
     "dark_mode": True,

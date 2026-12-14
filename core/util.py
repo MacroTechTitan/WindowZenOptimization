@@ -30,6 +30,18 @@ def log_undo(action_type, description, details=None):
         undo_log.pop(0)
 
 
+# type -> fn(details) returning (ok, message). Features register their own
+# reverter here; /api/undo in routes/clean.py dispatches to it.
+undo_handlers = {}
+
+
+def register_undo(action_type):
+    def decorate(fn):
+        undo_handlers[action_type] = fn
+        return fn
+    return decorate
+
+
 def format_bytes(size):
     for unit in ["B", "KB", "MB", "GB", "TB"]:
         if size < 1024:

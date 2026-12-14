@@ -18,7 +18,7 @@ from core.state import (
     file_organizer_results, undo_log,
     NETWORK_FIX_STEPS, _net_fix_lock, network_fix_state,
 )
-from core.util import log_activity, log_undo, format_bytes
+from core.util import log_activity, log_undo, format_bytes, undo_handlers
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
 from core import activity_log
 from core.startup import StartupToggleError, set_startup_enabled
@@ -451,8 +451,15 @@ def api_undo():
                         return jsonify({"status": "error", "message": e.message}), e.status
                 msg = f"Startup item '{name}' {'enabled' if restore_enabled else 'disabled'} again"
                 log_activity(f"Undo: {msg}", "SUCCESS")
+            elif action_type in undo_handlers:
+                ok, msg = undo_handlers[action_type](details)
+                if not ok:
+                    log_activity(f"Undo failed: {msg}", "ERROR")
+                    return jsonify({"status": "error", "message": msg}), 409
+                log_activity(f"Undo: {msg}", "SUCCESS")
             else:
-                msg = f"Undone: {entry.get('description', '')}"
+                msg = f"Cannot undo automatically: {entry.get('description', '')}"
+                log_activity(msg, "WARN")
             entry["undone"] = True
             return jsonify({"status": "ok", "message": msg, "action": entry})
     return jsonify({"status": "nothing", "message": "No undoable actions in log"})

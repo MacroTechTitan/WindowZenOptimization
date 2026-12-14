@@ -84,6 +84,25 @@ def validate_root(raw):
     }
 
 
+@bp.route("/api/pick-path", methods=["POST"])
+def api_pick_path():
+    """Open Windows' own file or folder picker (desktop window only)."""
+    import sys
+    kind = (request.get_json(silent=True) or {}).get("kind")
+    if kind not in ("file", "folder"):
+        return jsonify({"status": "error", "message": "kind must be file or folder"}), 400
+    webview = sys.modules.get("webview")
+    if not webview or not getattr(webview, "windows", None):
+        return jsonify({"status": "ok", "available": False, "path": ""})
+    kinds = getattr(webview, "FileDialog", None)
+    dialog = ((kinds.FOLDER if kind == "folder" else kinds.OPEN) if kinds else
+              (webview.FOLDER_DIALOG if kind == "folder" else webview.OPEN_DIALOG))
+    picked = webview.windows[0].create_file_dialog(dialog)
+    if isinstance(picked, (list, tuple)):
+        picked = picked[0] if picked else ""
+    return jsonify({"status": "ok", "available": True, "path": picked or ""})
+
+
 @bp.route("/api/scan-roots/validate", methods=["POST"])
 def api_scan_roots_validate():
     """Validate one user-typed folder. Reports only; scans nothing."""

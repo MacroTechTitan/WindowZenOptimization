@@ -83,6 +83,10 @@ OPERATION_LABELS = {
     # v1.4 One-Click Optimize
     "optimize": "One-click Optimize",
     "scheduled_clean": "Scheduled auto-clean",
+    # v1.5
+    "quarantine": "Files quarantined",
+    "quarantine_restore": "Quarantined files restored",
+    "quarantine_delete": "Quarantined files deleted",
 }
 
 # Where an item went, by the action the deleter reported.
@@ -90,6 +94,9 @@ DESTINATIONS = {
     "recycled": "Recycle Bin",
     "permanent": "Permanently deleted",
     "deleted": "Permanently deleted",
+    "quarantined": "Quarantine (restorable)",
+    "restored": "Original location",
+    "changed": "Setting changed (reversible)",
 }
 
 

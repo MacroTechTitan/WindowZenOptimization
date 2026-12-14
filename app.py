@@ -123,6 +123,9 @@ app.register_blueprint(everything_bp)
 from routes.updates import bp as updates_bp
 app.register_blueprint(updates_bp)
 
+from routes.malware import bp as malware_bp
+app.register_blueprint(malware_bp)
+
 
 from core.email import RELEASES_URL
 

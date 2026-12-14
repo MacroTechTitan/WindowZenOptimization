@@ -1,0 +1,37 @@
+            <!-- MALWARE SCAN (#2) -->
+            <div class="page" id="page-tk-malware">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9EA; On-Demand Malware Scan</span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note warn" id="tk-mal-scope"></div>
+                        <div id="tk-mal-setup"></div>
+                        <div id="tk-mal-controls" style="display:none;">
+                            <div class="aiw-actions">
+                                <input type="text" class="aiw-input" id="tk-mal-path" placeholder="File or folder to scan, e.g. D:\Projects" style="flex:1;min-width:220px;">
+                                <button class="btn btn-outline" onclick="App.tkPick('tk-mal-path','folder')">Folder&hellip;</button>
+                                <button class="btn btn-outline" onclick="App.tkPick('tk-mal-path','file')">File&hellip;</button>
+                                <button class="btn btn-primary" onclick="App.tkMalScan()">&#x1F50D; Scan</button>
+                                <button class="btn" onclick="App.tkMalScan('downloads')">Scan Downloads</button>
+                            </div>
+                        </div>
+                        <div id="tk-mal-job"></div>
+                        <div id="tk-mal-result" class="aiw-result"></div>
+                    </div>
+                </div>
+                <div class="panel tk-panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4E5; Quarantine</span>
+                        <div class="btn-group">
+                            <button class="btn btn-outline" onclick="App.tkQuarantineAction('restore')">Restore selected&hellip;</button>
+                            <button class="btn btn-danger" onclick="App.tkQuarantineAction('delete')">Delete selected&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Quarantined files are stored in an inert form and can be put back exactly as they were. A signature match can be a false positive, so nothing is deleted unless you choose it here.</div>
+                        <div id="tk-quarantine"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- toolkit-pages -->

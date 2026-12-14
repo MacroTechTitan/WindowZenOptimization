@@ -53,18 +53,21 @@ def _is_reparse(path):
         return False
 
 
-def _lock_down(path):
-    """Administrators own it; SYSTEM and Administrators write; Users read."""
+def _lock_down(path, private=False):
+    """Administrators own it; SYSTEM and Administrators write; Users read
+    (or, with ``private``, see nothing: quarantined files are personal)."""
+    grants = ["*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"]
+    if not private:
+        grants.append("*S-1-5-32-545:(OI)(CI)RX")
     for args in (["icacls", path, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"],
-                 ["icacls", path, "/inheritance:r", "/grant:r",
-                  "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/Q"]):
+                 ["icacls", path, "/inheritance:r", "/grant:r", *grants, "/Q"]):
         r = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=60,
                            creationflags=_WIN_NO_WINDOW)
         if r.returncode != 0:
             raise OSError(f"Could not protect {path}: {(r.stdout or r.stderr).strip()[:200]}")
 
 
-def secure_dir(name):
+def secure_dir(name, private=False):
     """Folder for downloads the app will run. See the module docstring."""
     if os.environ.get("WINDOWZEN_DATA_DIR") or not is_elevated():
         return data_dir(name)
@@ -73,7 +76,7 @@ def secure_dir(name):
         if _is_reparse(path):
             os.rmdir(path)              # a planted link: removes the link only
         os.makedirs(path, exist_ok=True)
-        _lock_down(path)
+        _lock_down(path, private and path != root)
     return os.path.join(root, name)
 
 

@@ -216,6 +216,9 @@ def setup_scheduler():
         )
         log_activity(f"Scheduled daily auto-clean at {clean_time}", "SUCCESS")
 
+    from scanners.malware import apply_auto_update
+    apply_auto_update(scheduler, bool(settings.get("clamav_auto_update", False)))
+
     scheduler.add_job(
         scan_registry,
         CronTrigger(day_of_week="sun", hour=3, minute=0),

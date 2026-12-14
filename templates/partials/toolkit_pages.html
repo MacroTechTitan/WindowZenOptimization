@@ -96,4 +96,24 @@
                     </div>
                 </div>
             </div>
+            <!-- UNUSED APPS (#7) -->
+            <div class="page" id="page-tk-unused">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4C5; Unused Apps</span>
+                        <div class="btn-group">
+                            <select id="tk-unused-months" class="tk-select" aria-label="Not opened for at least">
+                                <option value="3">Not opened in 3 months</option>
+                                <option value="6" selected>Not opened in 6 months</option>
+                                <option value="12">Not opened in 12 months</option>
+                            </select>
+                            <button class="btn btn-primary" onclick="App.tkUnused()">&#x1F50D; Check</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Report only. Last opened comes from Windows&rsquo; own records for your account and can miss apps started in other ways, so check before you uninstall. Uninstalling is done in <a href="#" onclick="App.showPage('apps');return false;">Installed Apps</a>.</div>
+                        <div id="tk-unused"><div class="aiw-empty">Press <strong>Check</strong> to list installed apps by when they were last opened.</div></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

@@ -325,7 +325,7 @@ _APPDATA_SKIP = {
     "identityservice", ".identityservice", "squirreltemp", "elevateddiagnostics",
     "adobe", "apple", "apple computer", "google", "mozilla", "nvidia", "nvidia corporation",
     "amd", "intel", "realtek", "windows", "windowsapps", "low", "locallow",
-    "mtt", "mtt infinite optimizer",
+    "mtt", "mtt infinite optimizer", "mtt windowzen",
 }
 _CORP_WORDS = re.compile(r"\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|ag|sa|bv|"
                          r"software|technologies|technology|the)\b")

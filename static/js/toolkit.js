@@ -446,5 +446,55 @@
         },
     });
 
+    // ── #7 Unused apps and leftovers ──────────────────────────
+    tkAdd({
+        async tkUnused() {
+            const box = el('tk-unused');
+            box.innerHTML = this._aiwNote('⏳ Reading the list of installed apps…');
+            const d = await this._aiwGet('/api/apps/unused?months=' + encodeURIComponent(el('tk-unused-months').value));
+            const flagged = d.apps.filter(a => a.unused);
+            box.innerHTML = (flagged.length
+                ? this._aiwNote(`<strong>${flagged.length}</strong> app(s) not opened in ${d.months} months or more` + (d.unused_bytes ? `, about <strong>${esc(d.unused_fmt)}</strong> by their own size figures` : '') + '.', 'warn')
+                : this._aiwNote(`No app with a record was last opened more than ${d.months} months ago.`, 'ok')) +
+                (d.not_recorded ? this._aiwNote(`Windows has no last-opened record for ${d.not_recorded} app(s). They are listed as “not recorded” and are not flagged.`) : '') +
+                (this._aiwTable([
+                    { label: 'App', html: r => `${esc(r.name)}<span class="aiw-sub">${esc(r.publisher || '')}</span>` },
+                    { label: 'Last opened', html: r => r.last_used ? `${esc(r.last_used)}${r.source === 'running now' ? ' (running now)' : ''}` + (r.unused ? ' ' + this._aiwFlag('warn', `${r.months} months`) : '') : 'Not recorded' },
+                    { label: 'Installed', html: r => esc(r.install_date || '—') },
+                    { label: 'Size', num: true, html: r => esc(r.size_fmt || '—') },
+                ], d.apps) || this._aiwEmpty('No installed apps were found.'));
+        },
+
+        async tkLeftovers() {
+            const box = el('tk-left-list');
+            el('tk-left-result').innerHTML = '';
+            const r = await this._aiwPost('/api/leftovers/scan', {});
+            if (r.status !== 200) { box.innerHTML = fail(r.data); return; }
+            box.innerHTML = this._aiwNote('⏳ Looking for leftovers…');
+            await new Promise(done => this._aiwPoll('/api/leftovers/report', d => d.status !== 'scanning', d => { this._tkLeft(d); done(); }, 1000));
+        },
+
+        _tkLeft(d) {
+            el('tk-left-list').innerHTML = d.status !== 'complete' ? fail(d) :
+                (d.notes || []).map(n => this._aiwNote(esc(n), 'warn')).join('') + (d.items.length
+                    ? this._aiwNote(`${d.items.length} item(s), ${esc(d.total_fmt)}`) + this._aiwTable([
+                        { label: '', html: r => `<input type="checkbox" class="tk-left-pick" value="${esc(r.path)}" aria-label="Select ${esc(r.path)}">` },
+                        { label: 'Item', html: r => `<span class="tk-path">${esc(r.path)}</span><span class="aiw-sub">${esc(r.reason)}</span>` },
+                        { label: 'Type', html: r => esc(r.category) },
+                        { label: 'Last change', html: r => esc(r.last_change) },
+                        { label: 'Size', num: true, html: r => esc(r.bytes_fmt) },
+                    ], d.items)
+                    : this._aiwEmpty('No leftovers were found.'));
+        },
+
+        async tkLeftoversRemove() {
+            const ids = this._aiwChecked('tk-left-pick');
+            if (!ids.length) { this.showNotification('Select at least one item', 'warn'); return; }
+            if (!confirm(`Move ${ids.length} item(s) to the Recycle Bin?\n\n${ids.slice(0, 12).join('\n')}${ids.length > 12 ? `\n…and ${ids.length - 12} more` : ''}`)) return;
+            const d = await this._aiwRemoveFlow('/api/leftovers/remove', { ids, confirm: true }, el('tk-left-result'));
+            if (d) this._tkLeft(await this._aiwGet('/api/leftovers/report'));
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

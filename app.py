@@ -138,6 +138,9 @@ app.register_blueprint(background_bp)
 from routes.drives import bp as drives_bp
 app.register_blueprint(drives_bp)
 
+from routes.leftovers import bp as leftovers_bp
+app.register_blueprint(leftovers_bp)
+
 
 from core.email import RELEASES_URL
 

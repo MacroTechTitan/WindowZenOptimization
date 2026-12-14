@@ -18,3 +18,6 @@
 .tk-check input { vertical-align: middle; margin-right: 6px; }
 .tk-panel { margin-top: 16px; }
 .tk-big { font-size: 24px; font-weight: 600; color: var(--text-primary); }
+
+.tk-path { overflow-wrap: anywhere; }
+.tk-select { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); padding: 6px 10px; font-size: 12px; }

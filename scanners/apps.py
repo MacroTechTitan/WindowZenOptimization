@@ -88,6 +88,7 @@ def _scan_apps_from_registry():
                             "version": _rv(sub_key, "DisplayVersion"),
                             "install_date": install_date,
                             "install_location": _rv(sub_key, "InstallLocation"),
+                            "display_icon": _rv(sub_key, "DisplayIcon"),
                             "uninstall_cmd": _rv(sub_key, "UninstallString"),
                             "size_mb": round(size_bytes / (1024 * 1024), 1) if size_bytes else 0,
                         }

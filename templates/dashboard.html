@@ -675,9 +675,9 @@
                         <div style="margin-bottom:16px; padding:12px; background:rgba(6,182,212,0.07); border:1px solid rgba(6,182,212,0.25); border-radius:8px;">
                             <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-secondary); line-height:1.9;">
                                 &#x1F6E1; <strong style="color:var(--accent-cyan);">Report only</strong> &mdash;
-                                nothing here deletes. Old installers can be removed per-file from the
+                                this report deletes nothing. Old installers can be removed per-file from the
                                 <strong>Large File Finder</strong>; caches with the tool&rsquo;s own command shown.
-                                Online-only cloud files are skipped and never downloaded. The only action
+                                Online-only cloud files are skipped and never downloaded. Its only action
                                 is turning hibernation off, and it asks you to confirm first.
                             </div>
                         </div>
@@ -691,6 +691,21 @@
                                 Press <strong style="color:var(--accent-cyan);">Scan</strong>.
                             </div>
                         </div>
+                    </div>
+                </div>
+                <!-- LEFTOVERS (v1.5 #7) -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F9F9; Possible Leftovers From Removed Apps</span>
+                        <div class="btn-group">
+                            <button class="btn btn-primary" onclick="App.tkLeftovers()">&#x1F50D; Find leftovers</button>
+                            <button class="btn btn-danger" onclick="App.tkLeftoversRemove()">Move selected to Recycle Bin&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Lists data folders that no installed app, service or running program claims, setup files you no longer need, and old logs. Portable apps can look like leftovers, so nothing is selected for you. Selected items go to the Recycle Bin after a restore point.</div>
+                        <div id="tk-left-result"></div>
+                        <div id="tk-left-list"></div>
                     </div>
                 </div>
             </div>

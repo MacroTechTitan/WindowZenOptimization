@@ -135,6 +135,9 @@ app.register_blueprint(activity_bp)
 from routes.background import bp as background_bp
 app.register_blueprint(background_bp)
 
+from routes.drives import bp as drives_bp
+app.register_blueprint(drives_bp)
+
 
 from core.email import RELEASES_URL
 

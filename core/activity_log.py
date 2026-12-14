@@ -87,6 +87,7 @@ OPERATION_LABELS = {
     "quarantine": "Files quarantined",
     "quarantine_restore": "Quarantined files restored",
     "quarantine_delete": "Quarantined files deleted",
+    "retrim": "SSD retrim",
     "background_disable": "Background items disabled",
     "background_restore": "Background items restored",
 }

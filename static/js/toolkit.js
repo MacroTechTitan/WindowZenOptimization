@@ -402,5 +402,49 @@
         async tkBackgroundRestore(key) { await this._tkBgChange('/api/background/restore', [key]); },
     });
 
+    // ── #6 Drive health and retrim ────────────────────────────
+    onShow['tk-drives'] = function () { if (!this._tkDrivesLoaded) this.tkDrives(); };
+    tkAdd({
+        async tkDrives() {
+            const d = await this._aiwGet('/api/drives');
+            this._tkDrivesLoaded = true;
+            const tone = { OK: 'good', Warning: 'warn', Failing: 'fail' };
+            el('tk-drives').innerHTML = (d.elevated ? '' : this._aiwNote('Retrim, wear and temperature need administrator rights, and this app is not running as administrator now.', 'warn')) +
+                (d.drives.length ? `<div class="aiw-cards">${d.drives.map(r => `<div class="aiw-card">
+                    <div class="aiw-card-title">${esc(r.letter)}: ${esc(r.label)} <span class="aiw-sub" style="display:inline;">${esc(r.model)}</span></div>
+                    ${r.used_percent == null ? '' : `<div class="aiw-meter"><div style="width:${r.used_percent}%"></div></div>`}
+                    <div class="aiw-kv">
+                        <span>Free</span><span>${esc(r.free_fmt)} of ${esc(r.size_fmt)}${r.low_space ? ' ' + this._aiwFlag('warn', 'Low') : ''}</span>
+                        <span>Type</span><span>${esc(r.type)} ${esc(r.bus)}</span>
+                        <span>Health</span><span>${this._aiwFlag(tone[r.health] || 'unknown', r.health)}</span>
+                        <span>TRIM</span><span>${esc(r.trim)}</span>
+                        ${r.wear_percent == null ? '' : `<span>Wear used</span><span>${esc(r.wear_percent)}%</span>`}
+                        ${r.temperature_c == null ? '' : `<span>Temperature</span><span>${esc(r.temperature_c)} °C</span>`}
+                        ${r.power_on_hours == null ? '' : `<span>Powered on</span><span>${esc(r.power_on_hours)} hours</span>`}
+                    </div>
+                    <div class="aiw-actions">
+                        ${r.can_retrim ? `<button class="btn btn-primary btn-sm" onclick="App.tkDriveJob('retrim','${esc(r.letter)}')">Run retrim…</button>` : ''}
+                        ${r.can_analyze ? `<button class="btn btn-outline btn-sm" onclick="App.tkDriveJob('analyze','${esc(r.letter)}')">Check fragmentation</button>` : ''}
+                    </div></div>`).join('')}</div>`
+                    : this._aiwEmpty(d.ok ? 'No drives with a letter were found.' : 'Windows did not return drive details.'));
+        },
+
+        async tkDriveJob(action, letter) {
+            if (action === 'retrim' && !confirm(`Run Windows' own retrim on drive ${letter}:?\n\nNo files are deleted. It can take a few minutes.`)) return;
+            const box = el('tk-drives-job');
+            const r = await this._aiwPost('/api/drives/job', { action, letters: [letter], confirm: true });
+            if (r.status !== 200) { box.innerHTML = fail(r.data); return; }
+            await new Promise(done => this._aiwPoll('/api/drives/job', d => {
+                if (d.status === 'running') box.innerHTML = this._aiwNote('⏳ ' + esc(d.message));
+                return d.status !== 'running';
+            }, d => {
+                const ok = d.status === 'done' && d.results.every(x => x.ok);
+                box.innerHTML = this._aiwNote(d.results.map(x => esc(x.message)).join('<br>') || esc(d.message), ok ? 'ok' : 'bad');
+                this.showNotification(ok ? 'Drive task finished' : 'The drive task did not finish', ok ? 'success' : 'error');
+                done();
+            }, 1000));
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

@@ -82,4 +82,18 @@
                     </div>
                 </div>
             </div>
+            <!-- DRIVE HEALTH (#6) -->
+            <div class="page" id="page-tk-drives">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4BD; Drive Health &amp; TRIM</span>
+                        <button class="btn btn-outline" onclick="App.tkDrives()">&#x1F504; Refresh</button>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Retrim runs Windows&rsquo; own drive optimization, the same one Windows does on its weekly schedule. It tells the SSD which blocks are free and does not delete files. Hard disks are only analyzed here; Windows defragments them itself.</div>
+                        <div id="tk-drives-job"></div>
+                        <div id="tk-drives"></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

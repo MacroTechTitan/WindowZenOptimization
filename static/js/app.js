@@ -961,129 +961,6 @@ const App = {
         } catch(e) {}
     },
 
-    async refreshStartupItems() {
-        try {
-            const res = await fetch('/api/startup-items');
-            const data = await res.json();
-            if (data && data.ok === false) {
-                const errHtml = `<div class="info-row"><span class="info-label" style="color:var(--accent-red);">${data.error || 'Could not read startup items.'}</span></div>`;
-                ['startup-items-list', 'speedup-startup-list'].forEach(id => {
-                    const c = document.getElementById(id);
-                    if (c) c.innerHTML = errHtml;
-                });
-                return;
-            }
-            const items = Array.isArray(data) ? data : (data.items || []);
-
-            const makeRow = (item, enhanced) => {
-                const impact = item.impact || (item.hive === 'HKLM' ? 'Medium' : 'Low');
-                const impactColor = impact === 'High' ? 'var(--accent-red)' : impact === 'Medium' ? 'var(--accent-yellow)' : 'var(--accent-green)';
-                const cat = item.category || 'review';
-                const catLabel = { safe_to_disable:'✔ Safe', review:'Review', system_related:'⚠ Caution' }[cat] || cat;
-                const catColor = { safe_to_disable:'var(--accent-green)', review:'var(--accent-yellow)', system_related:'var(--accent-red)' }[cat] || 'var(--text-muted)';
-                const rec = (item.recommendation || '').replace(/'/g, '&#39;');
-                const nameSafe = item.name.replace(/'/g, "\\'");
-                const pathSafe = (item.path || '').replace(/'/g, "\\'");
-                const hiveSafe = (item.hive || 'HKCU');
-                if (enhanced) {
-                    return `<div class="process-item startup-enhanced" title="${rec}">
-                        <span class="name">${item.name}</span>
-                        <span class="cpu" style="font-size:10px;color:var(--text-muted);">${hiveSafe}</span>
-                        <span class="mem" style="font-size:10px;">
-                            <span style="color:${impactColor};font-weight:600;">${impact}</span>
-                            <span style="color:${catColor};font-size:9px;padding:1px 5px;border:1px solid ${catColor};border-radius:3px;">${catLabel}</span>
-                        </span>
-                        <label class="toggle">
-                            <input type="checkbox" ${item.enabled ? 'checked' : ''}
-                                onchange="App.toggleStartupItem('${nameSafe}', '${hiveSafe}', this.checked, '${pathSafe}', this)">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>`;
-                }
-                return `<div class="process-item">
-                    <span class="name">${item.name}</span>
-                    <span class="cpu" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.path || 'N/A'}</span>
-                    <label class="toggle">
-                        <input type="checkbox" ${item.enabled ? 'checked' : ''}
-                            onchange="App.toggleStartupItem('${nameSafe}', '${hiveSafe}', this.checked, '${pathSafe}', this)">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>`;
-            };
-
-            const simpleContainer = document.getElementById('startup-items-list');
-            if (simpleContainer) {
-                if (items.length === 0) {
-                    simpleContainer.innerHTML = '<div class="info-row"><span class="info-label">No startup items found</span></div>';
-                } else {
-                    simpleContainer.innerHTML = items.map(item => makeRow(item, false)).join('');
-                }
-            }
-
-            const speedupContainer = document.getElementById('speedup-startup-list');
-            if (speedupContainer) {
-                if (items.length === 0) {
-                    speedupContainer.innerHTML = '<div class="info-row"><span class="info-label">No startup items found</span></div>';
-                } else {
-                    const sourceLabels = {
-                        'HKCU': '🔵 HKCU — Current User (HKEY_CURRENT_USER\\...\\Run)',
-                        'HKLM': '🔴 HKLM — All Users (HKEY_LOCAL_MACHINE\\...\\Run)',
-                        'Startup': '📁 Startup Folder — Shell:Startup',
-                    };
-                    const groups = {};
-                    items.forEach(item => {
-                        const key = item.hive || 'HKCU';
-                        if (!groups[key]) groups[key] = [];
-                        groups[key].push(item);
-                    });
-                    const order = ['HKLM', 'HKCU', 'Startup'];
-                    let html = '';
-                    order.forEach(key => {
-                        if (!groups[key] || groups[key].length === 0) return;
-                        const label = sourceLabels[key] || key;
-                        html += `<div style="padding:6px 0 4px; margin-top:8px; font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--accent-cyan); letter-spacing:1px; border-bottom:1px solid var(--border);">${label}</div>`;
-                        html += groups[key].map(item => makeRow(item, true)).join('');
-                    });
-                    Object.keys(groups).forEach(key => {
-                        if (!order.includes(key)) {
-                            html += `<div style="padding:6px 0 4px; margin-top:8px; font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--accent-cyan); letter-spacing:1px; border-bottom:1px solid var(--border);">${key}</div>`;
-                            html += groups[key].map(item => makeRow(item, true)).join('');
-                        }
-                    });
-                    speedupContainer.innerHTML = html;
-                }
-            }
-        } catch(e) {}
-    },
-
-    async toggleStartupItem(name, hive, enabled, path, el) {
-        const revert = () => { if (el) el.checked = !enabled; };
-        if (el) el.disabled = true;
-        try {
-            const res = await fetch('/api/startup-items/toggle', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, hive, enabled, path: path || '' })
-            });
-            let data = null;
-            try { data = await res.json(); } catch (_) {}
-            if (!res.ok || !data || data.status !== 'ok') {
-                revert();
-                const reason = (data && data.message) || `HTTP ${res.status}`;
-                this.showNotification(`Could not ${enabled ? 'enable' : 'disable'} "${name}": ${reason}`, 'error');
-                return;
-            }
-            this.showNotification(`Startup item "${name}" ${enabled ? 'enabled' : 'disabled'}`);
-            this.refreshUndoLog();
-            this.refreshStartupItems();
-        } catch(e) {
-            revert();
-            this.showNotification(`Could not ${enabled ? 'enable' : 'disable'} "${name}": ${e.message || 'network error'}`, 'error');
-        } finally {
-            if (el) el.disabled = false;
-        }
-    },
-
     async undoLastAction() {
         try {
             const res = await fetch('/api/undo', { method: 'POST' });
@@ -3915,7 +3792,7 @@ const App = {
         if (!this._lastOptimizeIds) return;
         if (!confirm('Continue WITHOUT a System Restore point?\n\nFiles still go to the Recycle Bin, ' +
                      'where you can restore them individually, and startup changes can be switched ' +
-                     'back on from the Startup page.')) return;
+                     'back on from the Startup Manager.')) return;
         this.optimizeSelected({ ids: this._lastOptimizeIds, skipConfirm: true, proceed: true });
     },
 

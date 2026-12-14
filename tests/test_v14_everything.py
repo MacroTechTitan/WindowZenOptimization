@@ -68,7 +68,7 @@ class ScanEverythingAndOptimize(unittest.TestCase):
                            "restore_point": {"created": False, "message": "no restore point (test)"}}
         self.rp_ok = True
         self.startup_writes = []
-        startup_item = [{"name": "Spotify", "hive": "HKCU", "path": "spotify.exe", "enabled": True,
+        startup_item = [{"name": "Spotify", "hive": "HKCU", "can_toggle": True, "path": "spotify.exe", "enabled": True,
                          "category": "safe_to_disable", "impact": "High",
                          "recommendation": "Disable — launch it when you want music."}]
         self.patches = [
@@ -85,7 +85,7 @@ class ScanEverythingAndOptimize(unittest.TestCase):
             mock.patch.object(ev, "_scan_posture", lambda: ([ev._finding(
                 "posture:0", "posture", "Security posture", "Firewall: profile off", "detail",
                 actionable=False, destination="none")], {})),
-            mock.patch("routes.apps.list_startup_items", lambda: (True, startup_item, "")),
+            mock.patch("routes.apps.list_startup_items", lambda *a: (True, startup_item, "")),
             mock.patch("core.startup.set_startup_enabled",
                        lambda *a, **k: self.startup_writes.append(a)),
         ]

@@ -170,7 +170,7 @@ def _scan_package_caches():
             continue
         fid = f"pkg:{r['key']}"
         out.append(_finding(fid, "package_cache", "Developer & AI caches", r["label"],
-                            f"Downloaded packages kept to speed up reinstalls; cleared with "
+                            f"Downloaded packages kept so reinstalls need no download; cleared with "
                             f"{r['method']}. Packages are downloaded again when needed.",
                             r["bytes"], SAFE, destination="permanent", page="ai-storage",
                             count=r.get("files")))
@@ -207,18 +207,20 @@ def _scan_hibernation():
 
 def _scan_startup():
     from routes.apps import list_startup_items
-    ok, items, err = list_startup_items()
+    ok, items, err = list_startup_items(("HKCU", "HKLM", "HKLM32"))
     if not ok:
         raise RuntimeError(err)
     out, plans = [], {}
     for it in items:
-        if not it.get("enabled", True) or it.get("category") not in ("safe_to_disable", "review"):
+        # can_toggle carries the denylist and the administrator check.
+        if not it.get("enabled", True) or not it.get("can_toggle") or \
+                it.get("category") not in ("safe_to_disable", "review"):
             continue
         fid = f"startup:{it['hive']}:{it['name']}"
         out.append(_finding(fid, "startup", "Startup programs",
                             f"Stop {it['name']} starting with Windows",
                             (it.get("recommendation") or "") +
-                            " Reversible — switch it back on from the Startup page.",
+                            " Reversible — switch it back on from the Startup Manager.",
                             0, REVIEW, destination="setting", page="speedup"))
         out[-1]["impact"] = it.get("impact", "")
         plans[fid] = {"kind": "startup", "name": it["name"], "hive": it["hive"],
@@ -523,7 +525,7 @@ def run_optimize(ids, proceed_without_restore_point=False):
                     errs.append({"path": p["name"], "error": getattr(e, "message", str(e))})
             rows.append({"label": "Startup programs", "count": done, "bytes": 0,
                          "destination": "setting", "skipped": len(errs),
-                         "note": "Switched off, not removed — turn any back on from the Startup page.",
+                         "note": "Switched off, not removed — turn any back on from the Startup Manager.",
                          "error": errs[0]["error"] if errs and not done else ""})
             activity_log.add_section(op, "Startup programs", count=done, errors=errs,
                                      note="Disabled via StartupApproved — reversible.")

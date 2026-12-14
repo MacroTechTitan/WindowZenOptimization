@@ -415,7 +415,7 @@ DEEPCLEAN_TARGETS = {
     },
     "prefetch": {
         "label": "Prefetch (report only)",
-        "description": ("C:\\Windows\\Prefetch speeds up app launches. Low reclaim value "
+        "description": ("C:\\Windows\\Prefetch helps apps start sooner. Low reclaim value "
                         "and clearing it slows the next few launches, so this target is "
                         "REPORT ONLY and is never cleaned."),
         "risk": RISK_CAUTION,

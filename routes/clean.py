@@ -21,7 +21,8 @@ from core.state import (
 from core.util import log_activity, log_undo, format_bytes, undo_handlers
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
 from core import activity_log
-from core.startup import StartupToggleError, set_startup_enabled
+from core.startup import StartupToggleError
+from cleaners.startup import undo as startup_undo
 from core.config import settings, save_settings
 from cleaners.targets import get_active_targets
 from cleaners.runner import run_system_scan, run_system_clean, setup_scheduler
@@ -440,16 +441,11 @@ def api_undo():
                        f"Restart them yourself if needed: {names}")
                 log_activity(f"Undo requested for process termination — not reversible ({names})", "WARN")
             elif action_type == "startup_toggle":
-                name = details.get("name", "")
-                hive = details.get("hive", "HKCU")
-                restore_enabled = not details.get("enabled", True)
-                if IS_WINDOWS:
-                    try:
-                        set_startup_enabled(name, hive, restore_enabled, details.get("path", ""))
-                    except StartupToggleError as e:
-                        log_activity(f"Undo: startup toggle for '{name}' failed: {e.message}", "ERROR")
-                        return jsonify({"status": "error", "message": e.message}), e.status
-                msg = f"Startup item '{name}' {'enabled' if restore_enabled else 'disabled'} again"
+                try:
+                    msg = startup_undo(details) if IS_WINDOWS else "Simulated undo"
+                except StartupToggleError as e:
+                    log_activity(f"Undo: startup toggle failed: {e.message}", "ERROR")
+                    return jsonify({"status": "error", "message": e.message}), e.status
                 log_activity(f"Undo: {msg}", "SUCCESS")
             elif action_type in undo_handlers:
                 ok, msg = undo_handlers[action_type](details)

@@ -188,7 +188,7 @@
 {% include "partials/toolkit_nav.html" %}
             <div class="nav-item" data-page="speedup">
                 <span class="icon">&#x1F680;</span>
-                <span>Speed Up</span>
+                <span>Startup Manager</span>
             </div>
             <div class="nav-item" data-page="file-organizer">
                 <span class="icon">&#x1F4C1;</span>
@@ -942,7 +942,7 @@
                 </div>
             </div>
 
-            <!-- SPEED UP PAGE -->
+            <!-- STARTUP MANAGER PAGE -->
             <div class="page" id="page-speedup">
                 <div class="panel">
                     <div class="panel-header">
@@ -952,16 +952,10 @@
                     <div class="panel-body">
                         <div style="margin-bottom: 12px; padding: 10px; background: rgba(6,182,212,0.1); border: 1px solid rgba(6,182,212,0.3); border-radius: 8px;">
                             <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent-cyan);">
-                                &#x1F6C8; Disable unnecessary startup programs to speed up boot time. Changes are logged for undo/restore.
+                                &#x1F6C8; These start automatically when Windows boots. Disabling ones you don&rsquo;t need shortens boot time and frees memory. Nothing is uninstalled, and every change can be switched back here or from the undo log.
                             </div>
                         </div>
                         <div class="process-list">
-                            <div class="process-item process-header startup-enhanced">
-                                <span class="name">Program</span>
-                                <span class="cpu">Source</span>
-                                <span class="mem">Impact</span>
-                                <span class="cpu">Enabled</span>
-                            </div>
                             <div id="speedup-startup-list">
                                 <div style="text-align: center; color: var(--text-muted); padding: 16px; font-size: 12px; font-family: 'JetBrains Mono', monospace;">Loading startup items...</div>
                             </div>
@@ -1205,11 +1199,6 @@
                     </div>
                     <div class="panel-body">
                         <div class="process-list">
-                            <div class="process-item process-header">
-                                <span class="name">Name</span>
-                                <span class="name">Path</span>
-                                <span class="cpu">Enabled</span>
-                            </div>
                             <div id="startup-items-list">
                                 <div style="text-align: center; color: var(--text-muted); padding: 16px; font-size: 12px; font-family: 'JetBrains Mono', monospace;">
                                     Loading startup items...
@@ -2569,7 +2558,7 @@
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
                             <div>
                                 <p style="color: var(--text-secondary); line-height: 1.8; font-size: 13px;">
-                                    Monitor running processes and manage startup programs to speed up boot times.
+                                    Monitor running processes and choose which programs start with Windows.
                                 </p>
                                 <ul style="color: var(--text-secondary); font-size: 12px; line-height: 2; padding-left: 20px; margin-top: 8px;">
                                     <li><strong style="color: var(--accent-cyan);">Process List:</strong> Shows the top processes by CPU and memory usage, updated in real-time every 3 seconds.</li>

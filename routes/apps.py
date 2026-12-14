@@ -6,7 +6,10 @@ from flask import Blueprint, jsonify, request, current_app
 
 from core.state import IS_WINDOWS, _WIN_NO_WINDOW
 from core.util import log_activity, log_undo
-from core.startup import RUN_PATH, StartupToggleError, read_approved_states, set_startup_enabled
+from core import activity_log
+from core.startup import StartupToggleError
+from cleaners.startup import toggle
+from scanners import startup as scan
 from scanners.apps import (
     _scan_apps_from_registry, _build_uninstall_invocation, _registry_has_display_name,
 )
@@ -133,46 +136,20 @@ def api_startup():
     return jsonify({"ok": True, "items": items, "demo": not IS_WINDOWS})
 
 
-def list_startup_items():
-    """(ok, items, error) — Run-key startup items with impact scoring.
-    Read-only; shared by the Startup page and Scan Everything."""
-    items = []
-    if IS_WINDOWS:
-        try:
-            import winreg
-        except ImportError as e:
-            # On Windows this is a real failure — report it, don't fabricate data.
-            log_activity(f"Startup scan failed: {e}", "ERROR")
-            return False, [], f"Registry access is unavailable: {e}"
-        for hive, hive_name in [
-            (winreg.HKEY_CURRENT_USER, "HKCU"),
-            (winreg.HKEY_LOCAL_MACHINE, "HKLM"),
-        ]:
-            approved = read_approved_states(winreg, hive_name)
-            try:
-                key = winreg.OpenKey(hive, RUN_PATH)
-                i = 0
-                while True:
-                    try:
-                        name, value, _ = winreg.EnumValue(key, i)
-                        items.append({
-                            "name": name,
-                            "path": value,
-                            "hive": hive_name,
-                            "enabled": approved.get(name, True),
-                        })
-                        i += 1
-                    except OSError:
-                        break
-                winreg.CloseKey(key)
-            except OSError:
-                pass
+def list_startup_items(sources=None):
+    """(ok, items, error). Read-only; shared by the Startup Manager and Scan
+    Everything. ``category`` system_related items are never offered."""
+    if not IS_WINDOWS:
+        items = [{**i, "display": i["name"], "can_toggle": True, "system": False, "impact": "Not measured"}
+                 for i in _get_demo_startup_items()]
     else:
-        items = _get_demo_startup_items()
-    items.sort(key=lambda x: x["name"])
+        try:
+            items = scan.list_items(sources)
+        except Exception as e:
+            log_activity(f"Startup scan failed: {e}", "ERROR")
+            return False, [], f"Startup items could not be read: {e}"
     for item in items:
-        scoring = _score_startup_item(item)
-        item.update(scoring)
+        item["category"], item["recommendation"] = _startup_advice(item)
     return True, items, ""
 
 
@@ -191,109 +168,55 @@ def _get_demo_startup_items():
 @bp.route("/api/startup-items/toggle", methods=["POST"])
 def api_startup_toggle():
     data = request.get_json(silent=True) or {}
-    name = data.get("name")
-    hive = data.get("hive", "HKCU")
-    enabled = bool(data.get("enabled", True))
-    state = "enabled" if enabled else "disabled"
-
-    if not name:
+    name, hive, enabled = data.get("name"), data.get("hive", "HKCU"), data.get("enabled", True)
+    if not isinstance(name, str) or not name or not isinstance(enabled, bool):
         return jsonify({"status": "error", "message": "Name is required"}), 400
-    if hive not in ("HKCU", "HKLM"):
-        return jsonify({"status": "error", "message": f"Unsupported startup location: {hive}"}), 400
-
+    path = ""
     if IS_WINDOWS:
         try:
-            # Reversible: flags the item in StartupApproved, never deletes the Run entry.
-            set_startup_enabled(name, hive, enabled, data.get("path", ""))
+            # The item and its command come from a fresh listing, not the request.
+            path = toggle(name, hive, enabled).get("path", "")
         except StartupToggleError as e:
             log_activity(f"Startup toggle failed for {name} ({hive}): {e.message}", "ERROR")
             return jsonify({"status": "error", "message": e.message}), e.status
-        except ImportError as e:
-            log_activity(f"Startup toggle failed: {e}", "ERROR")
-            return jsonify({"status": "error", "message": f"Registry access is unavailable: {e}"}), 500
         log_activity(f"{'Enabled' if enabled else 'Disabled'} startup item: {name} ({hive})", "SUCCESS")
     else:
-        log_activity(f"Simulated toggle startup item: {name} -> {state}", "INFO")
-
-    log_undo("startup_toggle", f"{'Enabled' if enabled else 'Disabled'} startup item: {name}",
-             {"name": name, "hive": hive, "enabled": enabled, "path": data.get("path", "")})
+        log_activity(f"Simulated toggle startup item: {name}", "INFO")
+    if hive != "Task":                    # cleaners.background logs tasks with their saved state
+        log_undo("startup_toggle", f"{'Enabled' if enabled else 'Disabled'} startup item: {name}",
+                 {"name": name, "hive": hive, "enabled": enabled, "path": path})
+    op = activity_log.start("startup_change")
+    activity_log.add_section(op, "Startup items", count=1, items=activity_log.make_items([name], {}, "changed"),
+                             note="Setting changed, nothing uninstalled.")
+    activity_log.finish(op, message=f"{name} {'enabled' if enabled else 'disabled'}.")
     return jsonify({"status": "ok", "name": name, "hive": hive, "enabled": enabled})
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# STARTUP IMPACT SCORING
-# ══════════════════════════════════════════════════════════════════════════════
-
-_STARTUP_IMPACT_DB = {
-    "discord":       {"score": 40, "category": "safe_to_disable", "rec": "Disable — launch Discord manually when needed. Saves ~400ms boot time."},
-    "spotify":       {"score": 35, "category": "safe_to_disable", "rec": "Disable — Spotify doesn't need to autostart. Launch it when you want music."},
-    "steam":         {"score": 45, "category": "safe_to_disable", "rec": "Disable — Steam autostart adds significant boot time. Launch games from shortcut."},
-    "onedrive":      {"score": 25, "category": "review",          "rec": "Review — Disable if you sync infrequently. Files still sync when you open it."},
-    "dropbox":       {"score": 25, "category": "review",          "rec": "Review — Disable if you sync infrequently."},
-    "google drive":  {"score": 25, "category": "review",          "rec": "Review — Disable Google Drive File Stream if not actively syncing."},
-    "googledrive":   {"score": 25, "category": "review",          "rec": "Review — Disable if not actively syncing with Google Drive."},
-    "skype":         {"score": 30, "category": "safe_to_disable", "rec": "Disable — Launch Skype manually before calls. No need to autostart."},
-    "zoom":          {"score": 30, "category": "safe_to_disable", "rec": "Disable — Zoom doesn't need to autostart. Launch it before meetings."},
-    "teams":         {"score": 35, "category": "review",          "rec": "Review — Disable if you don't use Teams for work daily."},
-    "slack":         {"score": 30, "category": "review",          "rec": "Review — Disable if Slack is not your primary work chat."},
-    "adobe":         {"score": 45, "category": "safe_to_disable", "rec": "Disable — Adobe update/helper services add overhead. Disable safely."},
-    "autodesk":      {"score": 40, "category": "safe_to_disable", "rec": "Disable — Autodesk startup services significantly slow boot time."},
-    "ccleaner":      {"score": 20, "category": "safe_to_disable", "rec": "Disable — CCleaner monitoring service is not essential at startup."},
-    "itunes":        {"score": 30, "category": "safe_to_disable", "rec": "Disable — iTunes helper doesn't need to run at startup."},
-    "realplayer":    {"score": 35, "category": "safe_to_disable", "rec": "Disable — RealPlayer update checker is not needed at startup."},
-    "vlc":           {"score": 10, "category": "safe_to_disable", "rec": "Disable — VLC rarely needs to autostart."},
-    "torrent":       {"score": 20, "category": "safe_to_disable", "rec": "Disable — Torrent client autostart is not necessary."},
-    "qbittorrent":   {"score": 20, "category": "safe_to_disable", "rec": "Disable — Launch manually when you need it."},
-    "winrar":        {"score": 5,  "category": "safe_to_disable", "rec": "Disable — WinRAR startup helper is not needed."},
+# What a well-known program loses when it does not start with Windows.
+_STARTUP_KNOWN = {
+    "discord": "Chat notifications wait until you open Discord.",
+    "spotify": "Spotify starts when you open it.",
+    "steam": "Steam and its updates wait until you open it or a game.",
+    "epicgameslauncher": "Game updates wait until you open the launcher.",
+    "dropbox": "Files sync only after you open Dropbox.",
+    "googledrive": "Files sync only after you open Google Drive.",
+    "google drive": "Files sync only after you open Google Drive.",
+    "zoom": "Zoom starts when you open it or join a meeting.",
+    "slack": "Message notifications wait until you open Slack.",
+    "docker": "Containers are not available until you open Docker Desktop.",
+    "ccleaner": "CCleaner starts when you open it.",
+    "itunes": "iTunes starts when you open it.",
+    "torrent": "Transfers wait until you open the program.",
 }
 
-_STARTUP_SYSTEM_KEYWORDS = [
-    "securityhealth", "windowsdefender", "windows security", "realtek", "intel hd",
-    "amd", "nvidia", "nvsvc", "logitech", "synaptics", "touchpad", "iastoriconlaunch",
-    "microsoft", "ctfmon", "onedrivesetup", "inputpersonalization"
-]
 
-def _score_startup_item(item):
-    """Compute impact score and category for a startup item."""
-    name_lower = item["name"].lower()
-    path_lower = item.get("path", "").lower()
-
-    # Check system keywords first
-    for kw in _STARTUP_SYSTEM_KEYWORDS:
-        if kw in name_lower or kw in path_lower:
-            return {"impact": "Low", "impact_score": 10, "category": "system_related",
-                    "recommendation": "Caution — This appears to be a system or driver service. Disable only if you know what it does."}
-
-    # Check known apps
-    for kw, info in _STARTUP_IMPACT_DB.items():
-        if kw in name_lower or kw in path_lower:
-            impact = "High" if info["score"] >= 35 else "Medium" if info["score"] >= 20 else "Low"
-            return {"impact": impact, "impact_score": info["score"],
-                    "category": info["category"], "recommendation": info["rec"]}
-
-    # Heuristic: estimate from path
-    score = 20
-    try:
-        exe_path = path_lower.split('"')[1] if '"' in path_lower else path_lower.split()[0]
-        exe_path = exe_path.strip()
-        if os.path.exists(exe_path):
-            size_mb = os.path.getsize(exe_path) / (1024 * 1024)
-            if size_mb > 50:
-                score += 20
-            elif size_mb > 10:
-                score += 10
-    except Exception:
-        pass
-
-    if "update" in name_lower or "helper" in name_lower or "daemon" in name_lower:
-        score += 10
-    if "appdata\\local" in path_lower or "appdata\\roaming" in path_lower:
-        score += 5
-
-    impact = "High" if score >= 35 else "Medium" if score >= 20 else "Low"
-    return {"impact": impact, "impact_score": score,
-            "category": "review",
-            "recommendation": "Review — Check if this program needs to run at startup. Disable if not essential."}
+def _startup_advice(item):
+    if item.get("system"):
+        return "system_related", f"System (not recommended to disable): {item.get('reason', '')}."
+    text = f"{item['name']} {item.get('path', '')}".lower()
+    known = next((v for k, v in _STARTUP_KNOWN.items() if k in text), "")
+    return ("safe_to_disable" if known else "review",
+            known or "Not known to this app. Disable it only if you recognize it and don't need it at sign-in.")
 
 
 @bp.route("/api/startup-items/export")

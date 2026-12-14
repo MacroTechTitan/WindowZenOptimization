@@ -630,5 +630,49 @@
         },
     });
 
+    // ── #10 Startup Manager ───────────────────────────────────
+    tkAdd({
+        async refreshStartupItems() {
+            const boxes = ['startup-items-list', 'speedup-startup-list'].map(el).filter(Boolean);
+            let html;
+            try {
+                const d = await this._aiwGet('/api/startup-items');
+                html = this._tkStartup(d.items || []);
+            } catch (e) { html = this._aiwNote('Startup items could not be read.', 'bad'); }
+            boxes.forEach(b => { b.innerHTML = html; });
+        },
+
+        _tkStartup(items) {
+            const tone = { High: 'fail', Medium: 'warn', Low: 'good' };
+            const table = list => this._aiwTable([
+                { label: 'Program', html: r => `${esc(r.display)}<span class="aiw-sub">${esc(r.publisher || 'Unknown publisher')}</span><span class="aiw-sub tk-path">${esc(r.path)}</span>` +
+                    `<span class="aiw-sub">${esc(r.needs_admin && !r.system ? 'Requires administrator rights' : r.recommendation || '')}</span>` +
+                    (r.caution ? `<span class="aiw-sub" style="color:var(--accent-yellow);">${esc(r.caution)}</span>` : '') },
+                { label: 'Source', html: r => esc(r.source || r.hive) },
+                { label: 'Impact', html: r => tone[r.impact] ? this._aiwFlag(tone[r.impact], r.impact) : esc(r.impact) },
+                { label: 'Starts', html: r => r.can_toggle ? `<label class="toggle"><input type="checkbox" ${r.enabled ? 'checked' : ''} data-name="${esc(r.name)}" data-hive="${esc(r.hive)}" aria-label="Start ${esc(r.display)} with Windows" onchange="App.toggleStartupItem(this)"><span class="toggle-slider"></span></label>` : (r.enabled ? 'On' : 'Off') },
+            ], list, r => r.system ? 'aiw-muted' : '');
+            const own = items.filter(r => !r.system), sys = items.filter(r => r.system);
+            return (items.some(r => r.impact !== 'Not measured') ? '' : this._aiwNote('Impact is Windows’ own measurement from the last start. It is not available now; reading it needs administrator rights.')) +
+                (own.length ? table(own) : this._aiwEmpty('No startup programs you would need to manage were found.')) +
+                (sys.length ? `<details style="margin-top:12px;"><summary class="aiw-section-title">System and protected items (${sys.length})</summary>${table(sys)}</details>` : '');
+        },
+
+        async toggleStartupItem(input) {
+            const { name, hive } = input.dataset, enabled = input.checked;
+            input.disabled = true;
+            let r;
+            try { r = await this._aiwPost('/api/startup-items/toggle', { name, hive, enabled }); } catch (_) { r = { status: 0, data: {} }; }
+            if (r.status !== 200) {
+                input.checked = !enabled; input.disabled = false;
+                this.showNotification(r.data.message || 'The change was not made', 'error');
+                return;
+            }
+            this.showNotification(`“${name}” will ${enabled ? 'start' : 'no longer start'} with Windows`, 'success');
+            this.refreshUndoLog();
+            await this.refreshStartupItems();
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

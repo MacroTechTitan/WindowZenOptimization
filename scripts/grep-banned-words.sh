@@ -1,28 +1,25 @@
 #!/usr/bin/env bash
 # UI copy audit: no copy may claim to make the PC, GPU or a model faster.
-# Banned (case-insensitive): 10x, accelerate, "speed up your AI",
-# "optimize your model", boost, supercharge.
-# Scope: EVERY template and every JS file, plus the Python modules whose
-# messages reach the UI (v1.3 AI Workstation + the email template).
+# Banned (case-insensitive): 10x, accelerate, speed up, boost, supercharge,
+# "N times faster", "optimize your model".
+# Scope: EVERY template, every JS file, the editable link lists, version.json
+# and every Python module, comments included.
+# Excluded: scanners/apps.py, whose keyword list and demo rows name OTHER
+# companies' products ("Driver Booster") so they can be recognized.
 # Exits non-zero on any hit.
 # Usage: bash scripts/grep-banned-words.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-PATTERN='\b10x\b|accelerat|speed up your ai|optimi[sz]e your model|boost|supercharg'
-PY_FILES=(core/processes.py core/session_state.py core/email.py scanners/gpu.py scanners/compute_cache.py
-          scanners/power.py scanners/pagefile.py scanners/thermal.py scanners/ai_processes.py
-          scanners/disk_guard.py scanners/ai_ports.py scanners/readiness.py scanners/ai_storage.py
-          cleaners/processes.py cleaners/compute_cache.py cleaners/ai_storage.py cleaners/power.py
-          routes/gpu.py routes/ai_manage.py routes/compute.py routes/workload.py routes/readiness.py)
+PATTERN='\b10x\b|accelerat|\bspe(ed|eds|eding|d)[ -]up\b|boost|supercharg|\b([0-9]+|two|three|five|ten|many) ?(x|times) faster|optimi[sz]e your model'
+mapfile -t FILES < <(
+    find templates static/js static/branding core scanners cleaners routes -type f \
+        \( -name '*.html' -o -name '*.js' -o -name '*.json' -o -name '*.py' \) ! -path 'scanners/apps.py' | sort
+    ls app.py desktop_launcher.py version.json)
 
 echo "Banned-word audit, pattern: /$PATTERN/i"
-echo "-- all templates + JS ($(find templates static/js -type f \( -name '*.html' -o -name '*.js' \) | wc -l) files)"
-ui_hits=$(grep -rn -i -E "$PATTERN" templates static/js --include='*.html' --include='*.js' || true)
-echo "${ui_hits:-   no matches}"
-echo "-- Python modules whose messages reach the UI (${#PY_FILES[@]} files)"
-py_hits=$(grep -n -i -E "$PATTERN" "${PY_FILES[@]}" || true)
-echo "${py_hits:-   no matches}"
-
-if [ -n "$ui_hits$py_hits" ]; then echo "FAIL"; exit 1; fi
+echo "-- ${#FILES[@]} files"
+hits=$(grep -n -i -E "$PATTERN" "${FILES[@]}" || true)
+echo "${hits:-   no matches}"
+if [ -n "$hits" ]; then echo "FAIL"; exit 1; fi
 echo "PASS"

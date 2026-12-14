@@ -651,7 +651,7 @@ def package_caches(run=None, which=None):
                               f"with {t['tool']} itself — report only.")})
     total = sum(r["bytes"] for r in rows)
     return {"caches": rows, "total_bytes": total, "total_fmt": format_bytes(total),
-            "note": "These caches only speed up reinstalls; packages are downloaded again when needed."}
+            "note": "These caches only save downloads when reinstalling; packages are downloaded again when needed."}
 
 
 

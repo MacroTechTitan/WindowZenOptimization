@@ -34,4 +34,34 @@
                     </div>
                 </div>
             </div>
+            <!-- ACTIVITY MONITOR (#4) -->
+            <div class="page" id="page-tk-activity">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4C8; What&rsquo;s Using This PC Right Now</span>
+                        <div class="btn-group">
+                            <select class="aiw-input" id="tk-act-sort" onchange="App.tkActivity()" aria-label="Sort by">
+                                <option value="rss">Sort by memory</option>
+                                <option value="cpu">Sort by CPU</option>
+                            </select>
+                            <button class="btn btn-outline" onclick="App.tkActivity()">&#x1F504; Refresh</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div id="tk-act-summary"></div>
+                        <div id="tk-act-result"></div>
+                        <div id="tk-act-procs"></div>
+                    </div>
+                </div>
+                <div class="panel tk-panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F310; Network Activity by Program</span>
+                        <button class="btn btn-outline" onclick="App.tkNetActivity()">&#x1F504; Refresh</button>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note" id="tk-act-note"></div>
+                        <div id="tk-act-net"></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

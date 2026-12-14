@@ -314,5 +314,47 @@
         async tkProbeStop() { await this._aiwPost('/api/net/probe', { cancel: true }); },
     });
 
+    // ── #4 Activity monitor ───────────────────────────────────
+    onShow['tk-activity'] = function () { this.tkActivity(); this.tkNetActivity(); };
+    tkAdd({
+        async tkActivity() {
+            const d = await this._aiwGet('/api/usage/processes?sort=' + el('tk-act-sort').value);
+            el('tk-act-summary').innerHTML = `<div class="aiw-sub" style="margin-bottom:10px;">Memory in use: ${esc(d.memory.used_fmt)} of ${esc(d.memory.total_fmt)} (${esc(d.memory.percent)}%) · All network adapters: ${esc(d.network.down_mbps)} Mbps down, ${esc(d.network.up_mbps)} Mbps up · ${esc(d.count)} processes</div>`;
+            this._tkProcs = d.processes;
+            el('tk-act-procs').innerHTML = this._aiwTable([
+                { label: 'Program', html: r => esc(r.name) },
+                { label: 'PID', num: true, html: r => esc(r.pid) },
+                { label: 'Memory', num: true, html: r => esc(r.rss_fmt) },
+                { label: 'CPU', num: true, html: r => `${esc(r.cpu)}%` },
+                { label: '', html: r => r.protected
+                    ? `<span class="aiw-sub" title="${esc(r.protected_reason)}">Protected</span>`
+                    : `<button class="btn btn-outline btn-sm" onclick="App.tkEndTask('${esc(r.token)}')">End task…</button>` },
+            ], d.processes);
+        },
+
+        async tkEndTask(token) {
+            const p = this._tkProcs.find(x => x.token === token);
+            if (!p || !confirm(`End ${p.name} (PID ${p.pid})?\n\nUnsaved work in it is lost. This cannot be undone.`)) return;
+            const { data } = await this._aiwPost('/api/usage/end-task', { token, confirm: true });
+            const why = (data.refused || []).concat(data.needs_elevation || [], data.errors || []).map(x => x.reason || x.message)[0];
+            const ok = (data.terminated || []).length > 0;
+            el('tk-act-result').innerHTML = this._aiwNote(esc(ok ? `${p.name} was ended.` : (why || data.message || 'It could not be ended.')), ok ? 'ok' : 'warn');
+            this.showNotification(ok ? `${p.name} ended` : `${p.name} was not ended`, ok ? 'success' : 'warn');
+            await this.tkActivity();
+        },
+
+        async tkNetActivity() {
+            const d = await this._aiwGet('/api/usage/network');
+            el('tk-act-note').textContent = d.note + (d.limited ? ' Some connections have no owner listed because the app is not running as administrator.' : '');
+            el('tk-act-net').innerHTML = this._aiwTable([
+                { label: 'Program', html: r => `<details><summary>${esc(r.name)}${r.pid ? ` <span class="aiw-sub" style="display:inline;">PID ${esc(r.pid)}</span>` : ''}</summary>${
+                    r.connections.map(c => `<div class="aiw-sub">${esc(c.protocol)} ${esc(c.remote)} port ${esc(c.port)} ${esc(c.state)}</div>`).join('')}</details>` },
+                { label: 'Established', num: true, html: r => esc(r.established) },
+                { label: 'All connections', num: true, html: r => esc(r.total) },
+                { label: 'Remote hosts', num: true, html: r => esc(r.hosts) },
+            ], d.processes) || this._aiwEmpty('No program has a connection to another host.');
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

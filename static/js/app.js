@@ -832,64 +832,6 @@ const App = {
         } catch(e) {}
     },
 
-    _pendingUpdateUrl: null,
-
-    async checkForUpdates() {
-        const btn = document.getElementById('update-check-btn');
-        const statusEl = document.getElementById('update-status-label');
-        const outputEl = document.getElementById('update-output');
-        const dlBtn = document.getElementById('update-download-btn');
-        const localVerEl = document.getElementById('update-local-version');
-
-        if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
-        if (dlBtn) dlBtn.style.display = 'none';
-        if (outputEl) { outputEl.style.display = 'block'; outputEl.textContent = 'Contacting update server...\n'; }
-        if (statusEl) { statusEl.textContent = 'Checking...'; statusEl.style.color = 'var(--accent-cyan)'; }
-
-        try {
-            const res = await fetch('/api/updates/check');
-            const data = await res.json();
-
-            if (localVerEl) localVerEl.textContent = `v${data.current}`;
-
-            let out = `Update Check Results\n${'='.repeat(40)}\n`;
-            out += `Installed : v${data.current}\n`;
-            out += `Latest    : v${data.latest}\n`;
-            if (data.error) out += `\nNote: ${data.error}\n`;
-
-            if (data.update_available) {
-                out += `\n✅ UPDATE AVAILABLE — v${data.latest}\n\nDownload the new installer from the release page and run it to upgrade.\n`;
-                if (statusEl) { statusEl.textContent = `Update available: v${data.latest}`; statusEl.style.color = 'var(--accent-green)'; }
-                if (dlBtn) {
-                    dlBtn.style.display = 'inline-flex';
-                    dlBtn.textContent = '⬇ Download';
-                }
-                this._pendingUpdateUrl = data.url || '';
-            } else {
-                out += data.error ? `\n⚠ Could not confirm the latest version.\n` : `\n✅ You are up to date.\n`;
-                if (statusEl) { statusEl.textContent = data.error ? 'Check failed' : 'Up to date'; statusEl.style.color = data.error ? 'var(--accent-red)' : 'var(--accent-green)'; }
-                if (dlBtn) dlBtn.style.display = 'none';
-            }
-
-            if (outputEl) outputEl.textContent = out;
-        } catch(e) {
-            if (outputEl) outputEl.textContent = 'Error: Could not reach the update server. Check your internet connection.';
-            if (statusEl) { statusEl.textContent = 'Check failed'; statusEl.style.color = 'var(--accent-red)'; }
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = '🔍 Check for Updates'; }
-        }
-    },
-
-    downloadUpdate() {
-        // The app never modifies itself — just open the GitHub release page so the
-        // user can download and run the signed installer.
-        if (!this._pendingUpdateUrl) {
-            this.showNotification('No release page available. Check for updates first.', 'error');
-            return;
-        }
-        window.open(this._pendingUpdateUrl, '_blank', 'noopener');
-    },
-
     async saveSettings() {
         const formData = {};
         document.querySelectorAll('#page-settings .setting-toggle').forEach(toggle => {

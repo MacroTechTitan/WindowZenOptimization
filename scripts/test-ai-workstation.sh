@@ -10,6 +10,7 @@ PATTERN="${1:-test_aiw_*.py}"
 echo "Checking JS syntax"
 node --check static/js/app.js
 node --check static/js/ai_workstation.js
+node --check static/js/toolkit.js
 
 echo "Running unittest suite ($PATTERN)"
 python -m unittest discover -s tests -t . -p "$PATTERN"

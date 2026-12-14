@@ -71,6 +71,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/static/branding/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/css/style.css">
     <link rel="stylesheet" href="/static/css/ai_workstation.css">
+    <link rel="stylesheet" href="/static/css/toolkit.css">
     <style>
         html, body { background: #0a0f1e !important; }
         #_entry_overlay {
@@ -288,6 +289,7 @@
         </div>
 
         <div class="main-content">
+            <div class="tk-banner" id="tk-update-banner" style="display:none;"></div>
 
             <!-- DASHBOARD PAGE -->
             <div class="page active" id="page-dashboard">
@@ -2384,27 +2386,21 @@
                             </div>
                         </div>
 
-                        <div class="settings-section">
-                            <div class="settings-title">&#x1F504; Software Updates</div>
-                            <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.8; font-family: 'JetBrains Mono', monospace;">
-                                <div class="info-row" style="margin-bottom: 6px;">
-                                    <span class="info-label">Installed version</span>
-                                    <span class="info-value" id="update-local-version">{{ app_version }} (build {{ app_build }})</span>
-                                </div>
-                                <div class="info-row" style="margin-bottom: 6px;">
-                                    <span class="info-label">Update server</span>
-                                    <span class="info-value" style="color: var(--text-muted);">windowzen.macrotechtitan.com</span>
-                                </div>
-                                <div class="info-row" style="margin-bottom: 14px;">
-                                    <span class="info-label">Status</span>
-                                    <span class="info-value" id="update-status-label" style="color: var(--text-muted);">Not checked</span>
-                                </div>
-                                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
-                                    <button class="btn btn-primary" id="update-check-btn" onclick="App.checkForUpdates()">&#x1F50D; Check for Updates</button>
-                                    <button class="btn" id="update-download-btn" onclick="App.downloadUpdate()" style="display:none; background: linear-gradient(135deg, #10b981, #06b6d4); color: #000; font-weight: 700;">&#x2B07; Download</button>
-                                </div>
-                                <div id="update-output" style="display: none; background: #0a0e1a; border: 1px solid var(--border); border-radius: 8px; padding: 14px; white-space: pre-wrap; max-height: 260px; overflow-y: auto; font-size: 11px; line-height: 1.7; color: var(--accent-green);"></div>
+                        <div class="settings-section" id="tk-updates">
+                            <div class="settings-title">&#x1F504; Updates</div>
+                            <div class="info-row">
+                                <span class="info-label">Installed version</span>
+                                <span class="info-value">{{ app_version }} (build {{ app_build }})</span>
                             </div>
+                            <div class="info-row">
+                                <span class="info-label">Status</span>
+                                <span class="info-value" id="update-status-label" style="color: var(--text-muted);">Not checked</span>
+                            </div>
+                            <div class="aiw-actions">
+                                <button class="btn btn-primary" id="update-check-btn" onclick="App.checkForUpdates()">&#x1F50D; Check for Updates</button>
+                            </div>
+                            <div class="aiw-sub" style="margin-bottom:10px;">Checks this app&rsquo;s GitHub Releases at launch. A downloaded installer is only offered if Windows confirms it is signed by Macro Tech Titan Inc. Nothing installs without your click.</div>
+                            <div id="update-output"></div>
                         </div>
 
                         <div class="settings-section">
@@ -2427,7 +2423,7 @@
                                 </div>
                                 <div class="info-row">
                                     <span class="info-label">Version</span>
-                                    <span class="info-value">1.0.0</span>
+                                    <span class="info-value">{{ app_version }}</span>
                                 </div>
                                 <div class="info-row">
                                     <span class="info-label">Update channel</span>
@@ -3307,6 +3303,7 @@ Website: <a href="https://legal.macrotechtitan.com" style="color: var(--accent-c
     <script>window.__initialPage = "{{ initial_page|default('dashboard') }}";</script>
     <script src="/static/js/app.js"></script>
     <script src="/static/js/ai_workstation.js"></script>
+    <script src="/static/js/toolkit.js"></script>
     <script>
         (function() {
             var breakTimerSeconds = 40 * 60;

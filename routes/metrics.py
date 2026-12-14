@@ -1,4 +1,4 @@
-"""Monitoring endpoints: counters, update check, live metrics, logs,
+"""Monitoring endpoints: counters, live metrics, logs,
 health score, wellness/activity, and the recommendations engine."""
 import os
 import json
@@ -26,57 +26,6 @@ def get_counters():
 def count_download():
     data = increment_analytics("downloads")
     return jsonify({"ok": True, "downloads": data["downloads"]})
-
-
-# ── Update system ────────────────────────────────────────────────
-# The app never modifies itself. It only checks GitHub Releases and points the
-# user at the release page; the NSIS installer handles upgrade-in-place.
-GITHUB_RELEASES_API = "https://api.github.com/repos/MacroTechTitan/WindowZenOptimization/releases/latest"
-
-
-def _ver_tuple(v):
-    parts = []
-    for x in str(v).lstrip("vV").split("."):
-        try:
-            parts.append(int(x))
-        except Exception:
-            parts.append(0)
-    return tuple(parts)
-
-
-@bp.route("/api/updates/check")
-def api_updates_check():
-    """Check GitHub Releases for a newer version. The app never self-updates."""
-    import urllib.request
-    local = get_local_version()
-    local_version = str(local.get("version", "1.0.0"))
-
-    try:
-        req = urllib.request.Request(
-            GITHUB_RELEASES_API,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "WindowZenOptimizer"},
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            release = json.loads(resp.read().decode())
-    except Exception as e:
-        return jsonify({
-            "update_available": False,
-            "latest": local_version,
-            "current": local_version,
-            "url": "",
-            "error": f"Could not reach the update server: {e}",
-        })
-
-    tag = str(release.get("tag_name", "")).lstrip("vV")
-    html_url = release.get("html_url", "")
-    update_available = bool(tag) and _ver_tuple(tag) > _ver_tuple(local_version)
-
-    return jsonify({
-        "update_available": update_available,
-        "latest": tag or local_version,
-        "current": local_version,
-        "url": html_url,
-    })
 
 
 @bp.route("/api/metrics")

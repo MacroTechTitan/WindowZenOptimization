@@ -119,6 +119,10 @@ app.register_blueprint(readiness_bp)
 from routes.everything import bp as everything_bp
 app.register_blueprint(everything_bp)
 
+# ─── v1.5 ─────────────────────────────────────────────────────
+from routes.updates import bp as updates_bp
+app.register_blueprint(updates_bp)
+
 
 from core.email import RELEASES_URL
 

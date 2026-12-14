@@ -21,6 +21,7 @@ from urllib.parse import urlparse, parse_qs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
+os.environ.setdefault("WINDOWZEN_DATA_DIR", os.path.join(ROOT, ".scratch", "harness-data"))
 OUT = os.path.join(ROOT, ".scratch", "ui-harness", "result.txt")
 _flask = None
 

@@ -180,6 +180,10 @@ LangString DESC_SecDesktop ${LANG_ENGLISH} "Place a shortcut to ${APPNAME} on yo
 ; Uninstaller
 ;---------------------------------
 Section "Uninstall"
+    ; The opt-in maintenance schedule (cleaners/maintenance.py TASK), if any.
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "MTT WindowZen Maintenance" /F'
+    Pop $0
+
     Delete "$INSTDIR\Uninstall.exe"
 
     ; Only recurse into the directory we actually installed into.

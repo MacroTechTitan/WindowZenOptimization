@@ -34,3 +34,7 @@ Name: "{userstartup}\MTT Windows Infinite Optimizer"; Filename: "{app}\MTT Windo
 
 [Run]
 Filename: "{app}\MTT Windows Infinite Optimizer.exe"; Description: "Launch MTT Windows Infinite Optimizer"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+; The opt-in maintenance schedule (cleaners/maintenance.py TASK), if any.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""MTT WindowZen Maintenance"" /F"; Flags: runhidden; RunOnceId: "RemoveMaintenanceTask"

@@ -15,6 +15,7 @@ def resource_path(relative_path):
 os.chdir(resource_path("."))
 
 from app import app, scheduler, setup_scheduler
+from cleaners import maintenance
 
 PORT = 52140
 _flask_ready = threading.Event()
@@ -79,4 +80,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == maintenance.FLAG:
+        # Started by the user's own scheduled task: do the work, no window.
+        sys.exit(maintenance.run(sys.argv[2]))
     main()

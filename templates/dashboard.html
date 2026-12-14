@@ -2143,42 +2143,7 @@
                         <span class="panel-title">&#x23F0; Scheduled Tasks</span>
                     </div>
                     <div class="panel-body">
-                        <div class="metrics-grid">
-                            <div class="metric-card blue">
-                                <div class="metric-header">
-                                    <span class="metric-label">Daily Cleanup</span>
-                                    <span class="metric-icon">&#x1F9F9;</span>
-                                </div>
-                                <div class="metric-value cyan" style="font-size: 22px;">5:00 PM</div>
-                                <div class="metric-sub">Clean temp files, cache, junk</div>
-                                <div class="progress-bar-container">
-                                    <div class="progress-bar blue" style="width: 100%"></div>
-                                </div>
-                            </div>
-                            <div class="metric-card green">
-                                <div class="metric-header">
-                                    <span class="metric-label">Registry Scan</span>
-                                    <span class="metric-icon">&#x1F527;</span>
-                                </div>
-                                <div class="metric-value green" style="font-size: 22px;">Weekly</div>
-                                <div class="metric-sub">Every Sunday at 3:00 AM</div>
-                                <div class="progress-bar-container">
-                                    <div class="progress-bar green" style="width: 100%"></div>
-                                </div>
-                            </div>
-                            <div class="metric-card purple">
-                                <div class="metric-header">
-                                    <span class="metric-label">Wellness Report</span>
-                                    <span class="metric-icon">&#x1F4CA;</span>
-                                </div>
-                                <div class="metric-value purple" style="font-size: 22px;">6:00 PM</div>
-                                <div class="metric-sub">Daily wellness summary</div>
-                                <div class="progress-bar-container">
-                                    <div class="progress-bar purple" style="width: 100%"></div>
-                                </div>
-                            </div>
-                        </div>
-
+                        <div class="aiw-note">These jobs run only while this app is open. Automatic cleaning is off unless you turn it on in Settings. For maintenance that runs when the app is closed, use the Maintenance page.</div>
                         <div style="margin-top: 24px;">
                             <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-bottom: 12px; color: var(--accent-cyan);">Scheduler Engine</h4>
                             <div class="info-row">
@@ -2191,28 +2156,6 @@
                             <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-bottom: 12px; color: var(--accent-cyan);">Active Jobs &amp; Next Run</h4>
                             <div id="scheduler-jobs" style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">
                                 <div style="text-align: center; color: var(--text-muted); padding: 12px;">Loading job schedule...</div>
-                            </div>
-                        </div>
-
-                        <div style="margin-top: 16px;">
-                            <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-bottom: 12px; color: var(--accent-cyan);">Schedule Configuration</h4>
-                            <div style="font-size: 12px; color: var(--text-secondary); line-height: 2; font-family: 'JetBrains Mono', monospace;">
-                                <div class="info-row">
-                                    <span class="info-label">Auto-clean time</span>
-                                    <span class="info-value">17:00 (5:00 PM)</span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">Clean targets</span>
-                                    <span class="info-value">Chrome cache, temp files, junk</span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">Registry scan</span>
-                                    <span class="info-value">Sunday 03:00</span>
-                                </div>
-                                <div class="info-row">
-                                    <span class="info-label">Break reminders</span>
-                                    <span class="info-value">Every 60 minutes</span>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -3129,9 +3072,19 @@ Website: <a href="https://legal.macrotechtitan.com" style="color: var(--accent-c
             <!-- PAGE: MAINTENANCE                                               -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <div class="page" id="page-maintenance">
+                <!-- Opt-in Windows Scheduled Task (#14) -->
+                <div class="panel" style="margin-bottom:16px;">
+                    <div class="panel-header"><span class="panel-title">&#x1F5D3; Automatic Maintenance</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Off until you create a schedule. It runs through Windows Task Scheduler while you are signed in, even when this app is closed. Only the actions below can run. Each run is written to the audit log.</div>
+                        <div id="tk-sched-result"></div>
+                        <div id="tk-sched"></div>
+                    </div>
+                </div>
+
                 <div class="panel" style="margin-bottom:16px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-                        <h2 style="font-size:18px;font-weight:700;">&#x1F4C5; Scheduled Maintenance</h2>
+                        <h2 style="font-size:18px;font-weight:700;">&#x1F4C5; Maintenance Checklist</h2>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
                             <button class="btn btn-outline" onclick="App.refreshMaintenance()" style="font-size:12px;padding:6px 14px;">&#x21BB; Refresh</button>
                             <button class="btn btn-outline" onclick="App.showNewTaskDialog()" style="font-size:12px;padding:6px 14px;">&#x2B; Add Task</button>
@@ -3139,7 +3092,7 @@ Website: <a href="https://legal.macrotechtitan.com" style="color: var(--accent-c
                         </div>
                     </div>
                     <div style="margin-top:12px;font-size:13px;color:var(--text-secondary);">
-                        All tasks default to <strong style="color:var(--accent-green);">scan-only</strong> or <strong style="color:var(--accent-cyan);">reminder</strong> mode — no files are automatically deleted.
+                        A personal checklist of scans and reminders. These run only when you press Run Now, and never delete files.
                     </div>
                 </div>
 

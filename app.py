@@ -147,6 +147,9 @@ app.register_blueprint(utilities_bp)
 from routes.privacy import bp as privacy_bp
 app.register_blueprint(privacy_bp)
 
+from routes.maintenance import bp as maintenance_bp
+app.register_blueprint(maintenance_bp)
+
 
 from core.email import RELEASES_URL
 

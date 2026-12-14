@@ -774,5 +774,61 @@
         },
     });
 
+    // ── #14 Scheduled maintenance ─────────────────────────────
+    onShow.maintenance = function () { this.tkSched(); };
+    tkAdd({
+        _tkDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+
+        async tkSched() {
+            const d = await this._aiwGet('/api/schedule');
+            this._tkSchedule = d;
+            const on = d.scheduled, off = d.unavailable ? 'disabled' : '';
+            const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label)}</option>`;
+            el('tk-sched').innerHTML =
+                (!d.known ? this._aiwNote('Windows did not report its scheduled tasks, so this may be out of date.', 'warn') : '') +
+                (d.unavailable ? this._aiwNote(esc(d.unavailable), 'warn') : '') +
+                `<div class="aiw-kv">
+                    <span>Status</span><span>${on ? (d.enabled ? this._aiwFlag('good', 'On') : 'Switched off in Task Scheduler') : 'Off'}</span>
+                    ${on ? `<span>Next run</span><span>${esc(d.next || 'Not planned')}</span>
+                    <span>Last run</span><span>${d.last ? esc(d.last) + (d.last_ok ? '' : ' (did not finish cleanly; see the audit log)') : 'Not yet'}</span>` : ''}
+                </div>
+                <div style="margin:12px 0;">${d.choices.map(c => `<label class="tk-check" style="display:block;margin:6px 0;">
+                    <input type="checkbox" class="tk-sched-pick" value="${esc(c.id)}" ${on && d.actions.includes(c.id) ? 'checked' : ''} ${off}> ${esc(c.label)}
+                    <span class="aiw-sub">${esc(c.note)}</span></label>`).join('')}</div>
+                <div class="tk-row">
+                    <select id="tk-sched-freq" class="tk-select" aria-label="How often" onchange="App.tkSchedDays()" ${off}>
+                        ${opt('weekly', 'Every week', d.frequency)}${opt('monthly', 'Every month', d.frequency)}</select>
+                    <select id="tk-sched-day" class="tk-select" aria-label="Day" ${off}></select>
+                    <input id="tk-sched-time" class="tk-input" type="time" aria-label="Time" value="${esc(d.time || '12:00')}" style="max-width:140px;" ${off}>
+                    <button class="btn btn-primary" onclick="App.tkSchedSave()" ${off}>${on ? 'Save changes' : 'Create schedule'}</button>
+                    ${on ? '<button class="btn btn-outline" onclick="App.tkSchedRemove()">Remove schedule</button>' : ''}
+                </div>`;
+            this.tkSchedDays(d.day);
+        },
+        tkSchedDays(day) {
+            const monthly = el('tk-sched-freq').value === 'monthly';
+            const list = monthly ? Array.from({ length: 28 }, (_, i) => [i + 1, `Day ${i + 1}`]) : this._tkDays.map(x => [x, x]);
+            el('tk-sched-day').innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+            if (day && list.some(([v]) => String(v) === String(day))) el('tk-sched-day').value = day;
+        },
+        async tkSchedSave() {
+            const actions = this._aiwChecked('tk-sched-pick');
+            if (!actions.length) { this.showNotification('Choose at least one action', 'warn'); return; }
+            const names = this._tkSchedule.choices.filter(c => actions.includes(c.id)).map(c => '• ' + c.label).join('\n');
+            const warn = actions.includes('bin') ? '\n\nEach run empties the Recycle Bin for good. Files in it cannot be restored afterwards.' : '';
+            if (!confirm(`Run these automatically?\n\n${names}${warn}\n\nYou can remove the schedule here at any time.`)) return;
+            await this._tkSchedDone('/api/schedule/set', { actions, frequency: el('tk-sched-freq').value,
+                day: el('tk-sched-day').value, time: el('tk-sched-time').value, confirm: true });
+        },
+        async tkSchedRemove() {
+            if (confirm('Remove the maintenance schedule?')) await this._tkSchedDone('/api/schedule/remove', { confirm: true });
+        },
+        async _tkSchedDone(url, body) {
+            const { data: d } = await this._aiwPost(url, body);
+            el('tk-sched-result').innerHTML = this._aiwNote(esc(d.message), d.status === 'ok' ? 'ok' : 'bad');
+            await this.tkSched();
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

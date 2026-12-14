@@ -126,4 +126,103 @@
                     </div>
                 </div>
             </div>
+            <!-- UTILITIES (#9) -->
+            <div class="page" id="page-tk-utilities">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4DD; Notepad</span>
+                        <div class="btn-group">
+                            <span id="tk-notes-state" class="aiw-sub" role="status"></span>
+                            <button class="btn btn-primary" onclick="App.tkNotesSave()">Save</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <textarea id="tk-notes" class="tk-input" rows="9" aria-label="Notes" disabled></textarea>
+                        <span class="aiw-sub">One plain text file on this PC. Changes are saved as you type.</span>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F522; Checksums</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Check that a download arrived intact: choose the file, paste the checksum its publisher lists, and compare.</div>
+                        <div class="tk-row">
+                            <input id="tk-sum-path" class="tk-input" placeholder="Path to a file" aria-label="File path">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-sum-path','file')">Choose file&hellip;</button>
+                        </div>
+                        <textarea id="tk-sum-text" class="tk-input" rows="2" placeholder="&hellip;or type or paste text" aria-label="Text to check"></textarea>
+                        <div class="tk-row">
+                            <input id="tk-sum-expected" class="tk-input" placeholder="Expected MD5, SHA-1 or SHA-256 (optional)" aria-label="Expected checksum">
+                            <button class="btn btn-primary" onclick="App.tkChecksum()">Calculate</button>
+                        </div>
+                        <div id="tk-sum-result"></div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F511; Password Generator</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Creates a random password on this PC. This app does not save it, so keep it in a password manager.</div>
+                        <div class="tk-row">
+                            <label class="tk-check">Length <input type="number" id="tk-pw-length" class="tk-select" min="8" max="128" value="20" style="width:80px;"></label>
+                            <label class="tk-check"><input type="checkbox" class="tk-pw-set" value="upper" checked>A-Z</label>
+                            <label class="tk-check"><input type="checkbox" class="tk-pw-set" value="lower" checked>a-z</label>
+                            <label class="tk-check"><input type="checkbox" class="tk-pw-set" value="digits" checked>0-9</label>
+                            <label class="tk-check"><input type="checkbox" class="tk-pw-set" value="symbols" checked>Symbols</label>
+                        </div>
+                        <div class="tk-row">
+                            <input id="tk-pw" class="tk-input" readonly aria-label="Generated password">
+                            <button class="btn btn-primary" onclick="App.tkPassword()">Generate</button>
+                            <button class="btn btn-outline" onclick="App.tkCopy(document.getElementById('tk-pw').value, 'Password copied')">Copy</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F5D1; Recycle Bin</span>
+                        <button class="btn btn-danger" onclick="App.tkBinEmpty()">Empty Recycle Bin&hellip;</button>
+                    </div>
+                    <div class="panel-body"><div id="tk-bin"></div></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F5A5; System Specs</span>
+                        <button class="btn btn-primary" onclick="App.tkSpecs()">Copy system specs</button>
+                    </div>
+                    <div class="panel-body">
+                        <span class="aiw-sub">For support requests. Serial numbers, the computer name and your user name are left out.</span>
+                        <pre id="tk-specs" class="tk-pre" hidden></pre>
+                    </div>
+                </div>
+            </div>
+            <!-- SYSTEM AUDIT LOG (#9) -->
+            <div class="page" id="page-tk-audit">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4DC; System Audit Log</span>
+                        <div class="btn-group">
+                            <button class="btn btn-outline" onclick="App.tkAuditExport('txt')">Export text</button>
+                            <button class="btn btn-outline" onclick="App.tkAuditExport('csv')">Export CSV</button>
+                            <button class="btn btn-danger" onclick="App.tkAuditClear()">Clear&hellip;</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">What this app has done on this PC, including scheduled runs: results and totals, not lists of your files. It is stored only on this PC, and the oldest entries are dropped when the file reaches 2 MB.</div>
+                        <div class="tk-row">
+                            <input id="tk-audit-q" class="tk-input" placeholder="Search" aria-label="Search the log" oninput="App.tkAuditSoon()">
+                            <select id="tk-audit-kind" class="tk-select" aria-label="Type" onchange="App.tkAudit()">
+                                <option value="">Everything</option>
+                                <option value="operation">Operations</option>
+                                <option value="change">Changes that can be undone or reviewed</option>
+                                <option value="activity">Activity messages</option>
+                            </select>
+                            <select id="tk-audit-days" class="tk-select" aria-label="Period" onchange="App.tkAudit()">
+                                <option value="">All time</option>
+                                <option value="1">Today</option>
+                                <option value="7">Last 7 days</option>
+                                <option value="30">Last 30 days</option>
+                            </select>
+                        </div>
+                        <div id="tk-audit"></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

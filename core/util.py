@@ -9,12 +9,26 @@ from core.state import activity_log, LOG_MAX, BASE_DIR, undo_log, UNDO_LOG_MAX
 LOCAL_VERSION_FILE = os.path.join(BASE_DIR, "version.json")
 
 
+# Called as sink(kind, what, status). core.audit subscribes to keep the trail
+# on disk; nothing is persisted unless something subscribed.
+audit_sinks = []
+
+
+def _notify(kind, what, status=""):
+    for sink in audit_sinks:
+        try:
+            sink(kind, what, status)
+        except Exception:
+            pass                          # recording must never break an action
+
+
 def log_activity(message, level="INFO"):
     timestamp = datetime.now().strftime("%H:%M:%S")
     entry = {"time": timestamp, "message": message, "level": level}
     activity_log.append(entry)
     if len(activity_log) > LOG_MAX:
         activity_log.pop(0)
+    _notify("activity", message, level)
 
 
 def log_undo(action_type, description, details=None):
@@ -28,6 +42,7 @@ def log_undo(action_type, description, details=None):
     undo_log.append(entry)
     if len(undo_log) > UNDO_LOG_MAX:
         undo_log.pop(0)
+    _notify("change", description, "undo available" if action_type in undo_handlers else "recorded")
 
 
 # type -> fn(details) returning (ok, message). Features register their own

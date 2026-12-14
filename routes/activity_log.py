@@ -8,7 +8,7 @@ import os
 
 from flask import Blueprint, jsonify, request, Response
 
-from core import activity_log
+from core import activity_log, audit
 
 bp = Blueprint("activity_log", __name__)
 
@@ -93,3 +93,35 @@ def api_activity_log_download():
         "Content-Disposition": f'attachment; filename="{name}"',
         "Cache-Control": "no-store",
     })
+
+
+# ─── The trail kept on disk (System Audit Log page) ────────────
+def _audit_rows(limit=0):
+    q = request.args
+    return audit.read(q.get("q", ""), q.get("kind", ""), q.get("since", ""), limit)
+
+
+@bp.route("/api/audit")
+def api_audit():
+    rows = _audit_rows()
+    return jsonify({"rows": rows[:500], "total": len(rows), "path": audit.path()})
+
+
+@bp.route("/api/audit/export")
+def api_audit_export():
+    fmt = (request.args.get("format") or "txt").lower()
+    render = {"txt": (audit.to_text, "text/plain"), "csv": (audit.to_csv, "text/csv"),
+              "json": (lambda r: json.dumps(r, indent=2, ensure_ascii=False), "application/json")}.get(fmt)
+    if not render:
+        return jsonify({"status": "error", "message": "format must be txt, csv or json"}), 400
+    return Response(render[0](_audit_rows()), content_type=f"{render[1]}; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="{activity_log.filename([], fmt).replace("activity", "audit")}"',
+        "Cache-Control": "no-store"})
+
+
+@bp.route("/api/audit/clear", methods=["POST"])
+def api_audit_clear():
+    if (request.get_json(silent=True) or {}).get("confirm") is not True:
+        return jsonify({"status": "error", "message": "Confirmation required."}), 400
+    audit.clear()
+    return jsonify({"status": "ok"})

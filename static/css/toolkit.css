@@ -21,3 +21,7 @@
 
 .tk-path { overflow-wrap: anywhere; }
 .tk-select { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); padding: 6px 10px; font-size: 12px; }
+.tk-input { width: 100%; box-sizing: border-box; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); padding: 8px 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+textarea.tk-input { resize: vertical; }
+.tk-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.tk-row > .tk-input { flex: 1 1 240px; width: auto; }

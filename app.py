@@ -141,6 +141,9 @@ app.register_blueprint(drives_bp)
 from routes.leftovers import bp as leftovers_bp
 app.register_blueprint(leftovers_bp)
 
+from routes.utilities import bp as utilities_bp
+app.register_blueprint(utilities_bp)
+
 
 from core.email import RELEASES_URL
 
@@ -153,6 +156,11 @@ def inject_app_version():
     v = get_local_version()
     return {"app_version": v.get("version", ""), "app_build": v.get("build", ""),
             "releases_url": RELEASES_URL}
+
+
+# Everything is loaded: from here on, keep the audit trail on disk.
+from core import audit
+audit.enable()
 
 
 if __name__ == "__main__":

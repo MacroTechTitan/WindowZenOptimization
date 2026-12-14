@@ -53,6 +53,8 @@ def main():
     try:
         import webview
 
+        # Off by default in pywebview, which silently drops every log export.
+        webview.settings["ALLOW_DOWNLOADS"] = True
         webview.create_window(
             "MTT Windows Infinite Optimizer",
             url=f"http://127.0.0.1:{PORT}/loading",

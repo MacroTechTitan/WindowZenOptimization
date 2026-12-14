@@ -516,5 +516,119 @@
         },
     });
 
+    // ── #9 Utilities and audit log ────────────────────────────
+    onShow['tk-utilities'] = function () { this._tkNotesLoad(); this._tkBin(); };
+    onShow['tk-audit'] = function () { this.tkAudit(); };
+    tkAdd({
+        async tkCopy(text, done) {
+            if (!text) { this.showNotification('There is nothing to copy yet', 'warn'); return; }
+            try { await navigator.clipboard.writeText(text); } catch (_) {
+                const t = document.createElement('textarea');
+                t.value = text; document.body.appendChild(t); t.select();
+                const ok = document.execCommand('copy'); t.remove();
+                if (!ok) { this.showNotification('Copying was blocked. Select the text and press Ctrl+C.', 'error'); return; }
+            }
+            this.showNotification(done || 'Copied', 'success');
+        },
+
+        // Editing stays off until the saved notes are loaded, so a failed load
+        // can never be saved over the real file.
+        async _tkNotesLoad() {
+            if (this._tkNotesReady) return;
+            const box = el('tk-notes'), state = el('tk-notes-state');
+            try {
+                const d = await this._aiwGet('/api/notes');
+                box.value = this._tkNotesSaved = d.text;
+                box.disabled = false;
+                this._tkNotesReady = true;
+                box.oninput = () => {
+                    state.textContent = 'Not saved yet';
+                    clearTimeout(this._tkNotesTimer);
+                    this._tkNotesTimer = setTimeout(() => this.tkNotesSave(), 800);
+                };
+            } catch (e) { state.textContent = 'Your notes could not be loaded.'; }
+        },
+        async tkNotesSave() {
+            if (!this._tkNotesReady) return;
+            clearTimeout(this._tkNotesTimer);
+            const text = el('tk-notes').value, state = el('tk-notes-state');
+            let r;
+            try { r = await this._aiwPost('/api/notes', { text }); } catch (_) { r = { status: 0, data: {} }; }
+            state.textContent = r.status !== 200 ? (r.data.message || 'Not saved') : el('tk-notes').value === text ? 'Saved' : 'Not saved yet';
+        },
+
+        async tkChecksum() {
+            const box = el('tk-sum-result');
+            box.innerHTML = this._aiwNote('⏳ Calculating…');
+            const path = el('tk-sum-path').value.trim();
+            const { data: d, status } = await this._aiwPost('/api/util/checksum', { path, text: path ? '' : el('tk-sum-text').value, expected: el('tk-sum-expected').value });
+            if (status !== 200) { box.innerHTML = fail(d); return; }
+            box.innerHTML = (d.compare ? this._aiwNote(`<strong>${d.compare.match ? '✓' : '✗'} ${esc(d.compare.message)}</strong>`, d.compare.match ? 'ok' : 'bad') : '') +
+                `<div class="aiw-sub">${esc(d.what)}, ${esc(d.size_fmt)}</div>` +
+                `<pre class="tk-pre">MD5      ${esc(d.sums.md5)}\nSHA-1    ${esc(d.sums.sha1)}\nSHA-256  ${esc(d.sums.sha256)}</pre>`;
+        },
+
+        async tkPassword() {
+            const { data: d, status } = await this._aiwPost('/api/util/password', { length: Number(el('tk-pw-length').value), sets: this._aiwChecked('tk-pw-set') });
+            if (status !== 200) { this.showNotification(d.message, 'error'); return; }
+            el('tk-pw').value = d.password;
+        },
+
+        async _tkBin() {
+            const d = await this._aiwGet('/api/util/recycle-bin');
+            this._tkBinInfo = d;
+            el('tk-bin').innerHTML = this._aiwNote(d.items ? `${d.items.toLocaleString()} item(s), <strong>${esc(d.bytes_fmt)}</strong>, across all drives.` : 'The Recycle Bin is empty.');
+        },
+        async tkBinEmpty() {
+            await this._tkBin();
+            const b = this._tkBinInfo;
+            if (!b.items) { this.showNotification('The Recycle Bin is already empty', 'info'); return; }
+            if (!confirm(`Permanently delete ${b.items} item(s) (${b.bytes_fmt}) in the Recycle Bin on all drives?\n\nThis cannot be undone.`)) return;
+            const { data: d } = await this._aiwPost('/api/util/recycle-bin/empty', { confirm: true });
+            await this._tkBin();
+            el('tk-bin').innerHTML += this._aiwNote(esc(d.message), d.status === 'ok' ? 'ok' : 'bad');
+            this.showNotification(d.message, d.status === 'ok' ? 'success' : 'error');
+        },
+
+        async tkSpecs() {
+            const { text } = await this._aiwGet('/api/util/specs');
+            el('tk-specs').hidden = false;
+            el('tk-specs').textContent = text;
+            await this.tkCopy(text, 'System specs copied');
+        },
+
+        _tkAuditQuery() {
+            const q = new URLSearchParams({ q: el('tk-audit-q').value, kind: el('tk-audit-kind').value });
+            const days = Number(el('tk-audit-days').value);
+            if (days) {
+                const t = new Date(); t.setDate(t.getDate() - days + 1);
+                q.set('since', `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`);
+            }
+            return q.toString();
+        },
+        tkAuditSoon() { clearTimeout(this._tkAuditTimer); this._tkAuditTimer = setTimeout(() => this.tkAudit(), 250); },
+        async tkAudit() {
+            const d = await this._aiwGet('/api/audit?' + this._tkAuditQuery());
+            const kinds = { operation: 'Operation', change: 'Change', activity: 'Activity' };
+            el('tk-audit').innerHTML = (d.total > d.rows.length ? this._aiwNote(`Showing the newest ${d.rows.length} of ${d.total}. An export includes all of them.`) : '') +
+                (d.rows.length ? this._aiwTable([
+                    { label: 'Time', mono: true, html: r => esc(r.time) },
+                    { label: 'Type', html: r => esc(kinds[r.kind] || r.kind) },
+                    { label: 'What', html: r => `${esc(r.what)}${r.detail ? `<span class="aiw-sub">${esc(r.detail)}</span>` : ''}` },
+                    { label: 'Result', html: r => esc(r.status) },
+                ], d.rows) : this._aiwEmpty('Nothing recorded for this filter.'));
+        },
+        tkAuditExport(format) {
+            const a = document.createElement('a');
+            a.href = `/api/audit/export?format=${format}&${this._tkAuditQuery()}`;
+            document.body.appendChild(a); a.click(); a.remove();
+        },
+        async tkAuditClear() {
+            if (!confirm('Delete the whole audit log?\n\nThis cannot be undone. Export it first if you want a copy.')) return;
+            await this._aiwPost('/api/audit/clear', { confirm: true });
+            await this.tkAudit();
+        },
+    });
+
     // [v1.5 features append above this line]
 })();

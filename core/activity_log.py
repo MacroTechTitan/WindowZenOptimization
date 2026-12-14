@@ -44,11 +44,12 @@ import functools
 import threading
 from datetime import datetime
 
+from core import audit
 from core.util import format_bytes
 
-# Operations kept in memory. Like activity_log and undo_log in core.state,
-# this buffer is per-run: it is not written to disk, so an installed copy
-# never accumulates a file of the user's paths.
+# Operations kept in memory, with their per-file lists. On disk, core.audit
+# keeps only each operation's result and totals, so an installed copy never
+# accumulates a list of the user's files.
 MAX_OPERATIONS = 25
 
 # Per section. A Deep Clean of a temp folder can remove tens of thousands of
@@ -87,6 +88,7 @@ OPERATION_LABELS = {
     "quarantine": "Files quarantined",
     "quarantine_restore": "Quarantined files restored",
     "quarantine_delete": "Quarantined files deleted",
+    "recycle_bin_empty": "Recycle Bin emptied",
     "leftovers": "Leftover files removed",
     "retrim": "SSD retrim",
     "background_disable": "Background items disabled",
@@ -253,6 +255,7 @@ def finish(entry, status="completed", message=""):
         entry["status"] = status
         entry["message"] = message or entry.get("message", "")
         entry["completed_at"] = _now()
+    audit.record_operation(entry)
     return entry
 
 
@@ -269,6 +272,7 @@ def fail_running(operation, message=""):
                 entry["status"] = "failed"
                 entry["message"] = message
                 entry["completed_at"] = _now()
+                audit.record_operation(entry)
                 return entry
     return None
 

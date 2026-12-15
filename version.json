@@ -1,21 +1,14 @@
 {
-  "version": "1.5.0",
-  "build": 150,
-  "release_date": "2026-12-13",
+  "version": "1.5.1",
+  "build": 151,
+  "release_date": "2026-12-15",
   "channel": "stable",
   "changelog": [
-    "In-app updates: the installer is downloaded and its signature and publisher are checked before it can run",
-    "Malware scan with ClamAV, downloaded on first use. Findings go to a quarantine you can restore from; nothing is deleted by itself",
-    "Network toolkit on one page, plus an activity monitor for memory, CPU and connections",
-    "Startup Manager, background services and scheduled tasks: switch items off and put them back; security, driver and Windows items are protected",
-    "Drive health with Windows' own SSD retrim, power plans, battery health and temperatures where the PC reports them",
-    "Unused app and leftover finder, and large and duplicate file finders for whole drives. Removed files go to the Recycle Bin",
-    "Privacy cleaner for browser data and Windows traces on this PC",
-    "Opt-in scheduled maintenance that works when the app is closed; off until you create it",
-    "Everyday utilities, a list of useful free tools, and an audit log you can search and export"
+    "Removed the Registry page. Its scan showed made-up issues and its fix changed nothing; registry cleaning is not part of WindowZen",
+    "The weekly registry scan no longer runs. Startup entries in the registry are still managed, for real, in the Startup Manager"
   ],
   "download_url": "https://windowzen.macrotechtitan.com/static/downloads/latest.zip",
-  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.5.0/MTT_InfiniteOptimizer_Setup_v1.5.0.exe",
+  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.5.1/MTT_InfiniteOptimizer_Setup_v1.5.1.exe",
   "min_supported_version": "1.0.0",
   "update_server": "https://windowzen.macrotechtitan.com/updates/version.json"
 }

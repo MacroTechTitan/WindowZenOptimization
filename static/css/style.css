@@ -1443,47 +1443,18 @@ body::before {
 }
 .sidebar-ad-link:hover { text-decoration: underline; }
 
-/* ── Dashboard inline text ad ── */
-.dash-ad-card {
-    background: rgba(245,158,11,0.04);
-    border: 1px solid rgba(245,158,11,0.15);
-    border-left: 3px solid var(--accent-yellow);
-    border-radius: 10px;
-    padding: 14px 18px;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    font-family: 'JetBrains Mono', monospace;
+/* ── Dashboard first-party resource link (own site, not an ad) ── */
+.dash-resource-link {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 4px;
     margin-bottom: 16px;
 }
-.dash-ad-icon { font-size: 22px; flex-shrink: 0; }
-.dash-ad-body { flex: 1; }
-.dash-ad-body .dash-ad-label {
-    font-size: 9px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    margin-bottom: 4px;
-}
-.dash-ad-body .dash-ad-text {
-    font-size: 12px;
+.dash-resource-link a {
     color: var(--text-secondary);
-    line-height: 1.6;
-}
-.dash-ad-body .dash-ad-text strong { color: var(--text-primary); }
-.dash-ad-cta {
-    font-size: 11px;
-    color: var(--accent-yellow);
     text-decoration: none;
-    font-weight: 700;
-    border: 1px solid rgba(245,158,11,0.3);
-    padding: 7px 13px;
-    border-radius: 7px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: background 0.2s;
 }
-.dash-ad-cta:hover { background: rgba(245,158,11,0.08); }
+.dash-resource-link a:hover { color: var(--accent-cyan); text-decoration: underline; }
 
 /* ── v1.4 shared operation progress + result panel ─────────────────────── */
 .op-progress { padding: 12px 14px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 10px; }

@@ -36,7 +36,8 @@ free = c.get("/api/entitlements").get_json()
 assert free["is_pro"] is False, free
 html = c.get("/app/dashboard").get_data(as_text=True)
 assert html.count('class="sidebar-ad"') == 1, "sidebar ad card missing from dashboard"
-assert html.count('class="dash-ad-card"') == 1, "sponsored card missing from dashboard"
+assert html.count('class="dash-ad-card dash-resource-link"') == 1, "dashboard resource link missing"
+assert "Sponsored" not in html and "SPONSORED" not in html, "own link must not be labelled sponsored"
 assert 'id="mtt-brand-content"' in html
 
 sk = secrets.token_bytes(32)                 # throwaway, never persisted
@@ -92,10 +93,10 @@ async function run(tier, dismissed) {
   const brand = nodes['mtt-brand-content'].innerHTML;
   const promoShown = promos.promos.some(p => brand.includes(p.text));
   const label = `${tier}${dismissed ? ' (banner dismissed)' : ''}`;
-  console.log(`   ${label}: sidebar ad hidden=${sideHidden} sponsored hidden=${dashHidden} promo shown=${promoShown}`);
+  console.log(`   ${label}: sidebar ad hidden=${sideHidden} resource link hidden=${dashHidden} promo shown=${promoShown}`);
   const pro = tier === 'pro';
   if (sideHidden !== pro) throw new Error(`${label}: sidebar ad state wrong`);
-  if (dashHidden !== pro) throw new Error(`${label}: sponsored card state wrong`);
+  if (dashHidden !== pro) throw new Error(`${label}: dashboard resource link state wrong`);
   if (!dismissed && promoShown === pro) throw new Error(`${label}: promo banner state wrong`);
   if (pro && !dismissed && brand !== 'BRAND') throw new Error(`${label}: brand line should stay for Pro`);
 }

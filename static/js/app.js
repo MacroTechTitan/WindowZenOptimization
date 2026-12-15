@@ -133,12 +133,14 @@ const App = {
         const content = document.getElementById('mtt-brand-content');
         if (!bar || !content) return;
 
-        // Banner links open in the system browser, never inside the webview.
-        bar.addEventListener('click', (e) => {
+        // First-party links (brand bar, dashboard resource line) open in the
+        // system browser, never inside the webview. The raw href attribute is
+        // sent: a.href adds a trailing slash, which the server allowlist rejects.
+        document.addEventListener('click', (e) => {
             const a = e.target.closest('a[data-external]');
             if (!a) return;
             e.preventDefault();
-            this.openExternal(a.href);
+            this.openExternal(a.getAttribute('href'));
         });
 
         let dismissed = false;

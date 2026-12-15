@@ -1,11 +1,14 @@
-# Autonomous Batch — v1.6 "Shield, Debloat & Progress"
+# Autonomous Batch — v1.6 "Shield, Debloat, Diagnose & Reclaim"
 
-Build on v1.5. Three headline themes: (A) surface TitanShield's open-source
-threat intel inside WindowZen as a live security summary, (B) a reversible
-Windows debloat + telemetry-control panel, (C) a health-trend dashboard so the
-user sees the result of cleaning over time. Same doctrine as every prior batch:
-honest numbers, reversible changes, nothing destructive without explicit
-selection + confirm, no magic-speedup claims.
+Build on v1.5. Five groups: (A) surface TitanShield's open-source threat intel
+inside WindowZen as a live security summary, (B) a reversible Windows debloat +
+telemetry-control panel, (C) a health-trend dashboard so the user sees the
+result of cleaning over time, (D) a Resource Diagnostics panel that explains why
+the machine is loaded right now and offers reversible confirmed fixes, and (E) a
+Reclaim & Reset group of genuine space-reclaim / network-reset tools using
+Windows' own supported mechanisms. Same doctrine as every prior batch: honest
+numbers, reversible changes, nothing destructive without explicit selection +
+confirm, no magic-speedup claims.
 
 PREREQUISITE: builds ON TOP of v1.5 (updater, ClamAV scanner, network toolkit,
 activity monitor, service/startup audit, TRIM/health, unused-app + leftover
@@ -214,6 +217,83 @@ Panel summary: a plain-language "here's what's loading your machine right now"
 list, each item with its live number, a one-line explanation, and (where one
 exists) a single confirmed, reversible fix button. If nothing notable is found,
 say so honestly — "no unusual resource pressure detected right now."
+
+================================================================================
+## 5. RECLAIM & RESET (Windows' own supported mechanisms, reversible/confirmed)
+================================================================================
+A group of genuine space-reclaim and reset tools. Every one uses WINDOWS' OWN
+supported mechanism (netsh, DISM, cleanmgr/Storage Sense APIs, powercfg,
+vssadmin) — WindowZen never hand-deletes system internals. Each is report-first,
+then an explicit confirmed action; the ones needing admin or a reboot say so up
+front. Honest framing throughout: this reclaims real space and resets real
+Windows components; no "speed up" claims.
+
+Check each item's prerequisites and skip cleanly (with an honest "not applicable
+/ requires admin" note) when unavailable.
+
+1. Network stack reset (the "my internet is broken" fix):
+   - Offer `netsh winsock reset` + `netsh int ip reset` (TCP/IP stack reset).
+   - This is a RESET, not a cleanup: it clears Winsock LSPs and resets the IP
+     stack, and REQUIRES A REBOOT to take effect. Confirm explicitly with a
+     verbatim warning: "This resets Windows' network stack and requires a
+     restart. Do this only if your connection is broken." Needs admin.
+   - Report-only preview of what it does before running. Reversible only by
+     reconfiguring; say so. Keep the existing lighter DNS flush/renew tools
+     separate — this is the heavier option.
+
+2. Game & launcher cache cleanup:
+   - Detect installed launchers (Steam, Epic, GOG, Xbox/Microsoft Store games,
+     Battle.net) and clean their regenerable caches: shader caches, download
+     caches, old game installers/depots where safe. Report size per launcher;
+     user selects.
+   - Regenerable -> allowlist permanent delete OR Recycle Bin; show real bytes.
+     NEVER touch save games, game installs themselves, or config — caches only.
+     Conservative: if unsure a path is a cache, don't offer it.
+
+3. Windows Update cache cleanup:
+   - Clean SoftwareDistribution\Download and superseded update files via the
+     supported path (stop wuauserv, clear Download, restart service) OR via
+     cleanmgr/Storage Sense update-cleanup. Report size. Needs admin.
+   - Honest: these re-download if needed; safe to clear.
+
+4. Component store cleanup (WinSxS) — Windows' own tool:
+   - Run `DISM /Online /Cleanup-Image /StartComponentCleanup` (optionally
+     /AnalyzeComponentStore first to report reclaimable size). This is Microsoft's
+     own supported cleanup — do NOT hand-delete WinSxS. Report before/after.
+     Needs admin. Can take minutes; show progress honestly.
+
+5. Windows.old / upgrade leftovers:
+   - Detect Windows.old and feature-update leftovers (often 10-30+ GB). Offer
+     removal via the supported Storage Sense / cleanmgr path (NOT a manual
+     recursive delete of system folders). Warn it removes the ability to roll
+     back the last Windows upgrade. Needs admin.
+
+6. Hibernation file (hiberfil.sys):
+   - Report hiberfil.sys size and whether hibernation is in use. On a machine
+     that doesn't hibernate, offer `powercfg /hibernate off` to reclaim it
+     (several GB), reversible with `powercfg /hibernate on`. Explain it disables
+     hibernate + Fast Startup. Needs admin. Store prior state.
+
+7. System Restore point storage:
+   - Report System Restore disk usage and the oldest/newest points. Offer to trim
+     old restore points (keep the most recent) via the supported vssadmin/WMI
+     path. Needs admin. NEVER delete the most recent restore point, and never
+     disable System Restore (WindowZen relies on it for its own safety model).
+
+8. Visual effects / performance settings (reversible toggles):
+   - Surface the standard Windows performance options (animations, transparency,
+     "adjust for best performance" vs "best appearance"). Let the user toggle;
+     store prior state for exact restore. Honest: helps responsiveness on older
+     machines; it's a Windows setting, not magic.
+
+9. Network adapter power management:
+   - Detect adapters set to "allow the computer to turn off this device to save
+     power" (a common cause of Wi-Fi dropping). Report + offer to toggle off per
+     adapter, reversible, prior state stored. Needs admin.
+
+All of #5-group: report-first, explicit confirm, admin/reboot flagged up front,
+prior state stored where reversible, logged to the audit log. None eligible for
+unattended scheduled maintenance (several need admin/reboot and user judgment).
 
 ================================================================================
 ## FINAL

@@ -194,10 +194,6 @@
                 <span class="icon">&#x1F4C1;</span>
                 <span>File Organizer</span>
             </div>
-            <div class="nav-item" data-page="registry">
-                <span class="icon">&#x1F527;</span>
-                <span>Registry</span>
-            </div>
             <div class="nav-item" data-page="apps">
                 <span class="icon">&#x1F4E6;</span>
                 <span>Apps</span>
@@ -435,11 +431,6 @@
                                     <div class="scan-item-icon">&#x1F5D1;&#xFE0F;</div>
                                     <div class="scan-item-label">Junk Files</div>
                                     <div class="scan-item-value" id="scan-junk">0</div>
-                                </div>
-                                <div class="scan-item">
-                                    <div class="scan-item-icon">&#x1F4DD;</div>
-                                    <div class="scan-item-label">Registry</div>
-                                    <div class="scan-item-value" id="scan-registry">0</div>
                                 </div>
                             </div>
                             <div style="margin-top: 16px; text-align: center;">
@@ -1091,75 +1082,6 @@
                             <div style="text-align:center;color:var(--text-muted);padding:16px;font-family:'JetBrains Mono',monospace;font-size:12px;">
                                 Refresh apps to see bloat detection results
                             </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- REGISTRY PAGE -->
-            <div class="page" id="page-registry">
-                <div class="panel">
-                    <div class="panel-header">
-                        <span class="panel-title">&#x1F527; Registry Optimizer</span>
-                    </div>
-                    <div class="panel-body">
-                        <div class="metrics-grid">
-                            <div class="metric-card blue">
-                                <div class="metric-header">
-                                    <span class="metric-label">Orphaned Keys</span>
-                                </div>
-                                <div class="metric-value blue" id="reg-orphaned">0</div>
-                                <div class="metric-sub">Unused registry entries</div>
-                            </div>
-                            <div class="metric-card green">
-                                <div class="metric-header">
-                                    <span class="metric-label">Invalid Paths</span>
-                                </div>
-                                <div class="metric-value green" id="reg-invalid">0</div>
-                                <div class="metric-sub">Broken file references</div>
-                            </div>
-                            <div class="metric-card purple">
-                                <div class="metric-header">
-                                    <span class="metric-label">Startup Items</span>
-                                </div>
-                                <div class="metric-value purple" id="reg-startup">0</div>
-                                <div class="metric-sub">Auto-start programs</div>
-                            </div>
-                            <div class="metric-card red">
-                                <div class="metric-header">
-                                    <span class="metric-label">Issues Found</span>
-                                </div>
-                                <div class="metric-value yellow" id="reg-issues">0</div>
-                                <div class="metric-sub">Fixable problems</div>
-                            </div>
-                        </div>
-                        <div style="margin-top: 20px; text-align: center;">
-                            <button class="btn btn-primary" onclick="App.scanRegistry()">&#x1F50D; Scan Registry</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="panel" style="margin-top: 20px;">
-                    <div class="panel-header">
-                        <span class="panel-title">&#x1F4CB; Registry Entries</span>
-                    </div>
-                    <div class="panel-body">
-                        <div class="process-list">
-                            <div class="process-item process-header">
-                                <span class="name" style="grid-column: span 2;">Path</span>
-                                <span class="cpu">Type</span>
-                                <span class="mem">Risk</span>
-                                <span class="cpu">Action</span>
-                                <span class="mem">Status</span>
-                            </div>
-                            <div id="registry-entries">
-                                <div style="text-align: center; color: var(--text-muted); padding: 16px; font-size: 12px; font-family: 'JetBrains Mono', monospace;">
-                                    Run a scan to detect registry issues
-                                </div>
-                            </div>
-                        </div>
-                        <div style="margin-top: 20px; text-align: center;">
-                            <button class="btn btn-success" onclick="if(confirm('Fix all detected registry issues? This will modify the Windows Registry — make sure you have reviewed the entries above.')) App.fixRegistry()">&#x1F527; Fix All Issues <span style="background: var(--accent-yellow); color: #000; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; margin-left: 4px;">ADVANCED</span></button>
                         </div>
                     </div>
                 </div>
@@ -2401,7 +2323,7 @@
                                     <li><strong style="color: var(--accent-cyan);">Memory</strong> &#8212; Displays RAM usage as a percentage with used/total breakdown. Bar turns red above 80%.</li>
                                     <li><strong style="color: var(--accent-cyan);">Disk</strong> &#8212; Shows how full your main drive is with free space remaining.</li>
                                     <li><strong style="color: var(--accent-cyan);">Uptime</strong> &#8212; How long your system has been running since last reboot.</li>
-                                    <li><strong style="color: var(--accent-cyan);">Quick Scan Summary</strong> &#8212; Shows counts of temp files, browser cache, junk, and registry issues from the last scan.</li>
+                                    <li><strong style="color: var(--accent-cyan);">Quick Scan Summary</strong> &#8212; Shows counts of temp files, browser cache and junk from the last scan.</li>
                                     <li><strong style="color: var(--accent-cyan);">Activity Log</strong> &#8212; Terminal-style log window showing all operations in real-time.</li>
                                 </ul>
                                 <div style="margin-top: 12px; padding: 10px; background: rgba(6, 182, 212, 0.1); border: 1px solid rgba(6, 182, 212, 0.2); border-radius: 8px;">
@@ -2462,32 +2384,7 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x1F527; 4. Registry Optimizer</span>
-                    </div>
-                    <div class="panel-body">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
-                            <div>
-                                <p style="color: var(--text-secondary); line-height: 1.8; font-size: 13px;">
-                                    The Registry Optimizer scans the Windows registry for issues that can slow down your system.
-                                </p>
-                                <ul style="color: var(--text-secondary); font-size: 12px; line-height: 2; padding-left: 20px; margin-top: 8px;">
-                                    <li><strong style="color: var(--accent-cyan);">Issue Detection:</strong> Finds invalid file associations, orphaned entries, unused startup items, and stale uninstall keys.</li>
-                                    <li><strong style="color: var(--accent-cyan);">Recommendations:</strong> Each issue comes with a specific recommendation explaining what it is and why it should be fixed.</li>
-                                    <li><strong style="color: var(--accent-cyan);">One-Click Fix:</strong> Click the "Fix" button next to any issue to apply the recommended fix automatically.</li>
-                                    <li><strong style="color: var(--accent-cyan);">Fix All:</strong> Use "Fix All Issues" to resolve everything at once.</li>
-                                </ul>
-                                <div style="margin-top: 12px; padding: 10px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: 8px;">
-                                    <span style="font-size: 11px; color: var(--accent-yellow); font-family: 'JetBrains Mono', monospace;">NOTE: Registry changes require admin privileges on Windows.</span>
-                                </div>
-                            </div>
-                            <img src="/static/screenshots/registry.png" alt="Registry Optimizer" style="width: 100%; border-radius: 8px; border: 1px solid var(--border);" onerror="this.style.display='none'">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="panel" style="margin-bottom: 16px;">
-                    <div class="panel-header">
-                        <span class="panel-title">&#x1F4BB; 5. Process Monitor</span>
+                        <span class="panel-title">&#x1F4BB; 4. Process Monitor</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
@@ -2511,7 +2408,7 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x1F49A; 6. Wellness Monitor</span>
+                        <span class="panel-title">&#x1F49A; 5. Wellness Monitor</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
@@ -2534,7 +2431,7 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x1F6E1; 7. Cybersecurity Scanner</span>
+                        <span class="panel-title">&#x1F6E1; 6. Cybersecurity Scanner</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
@@ -2557,7 +2454,7 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x1F4BB; 8. System Information</span>
+                        <span class="panel-title">&#x1F4BB; 7. System Information</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
@@ -2580,17 +2477,16 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x23F0; 9. Task Scheduler</span>
+                        <span class="panel-title">&#x23F0; 8. Task Scheduler</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">
                             <div>
                                 <p style="color: var(--text-secondary); line-height: 1.8; font-size: 13px;">
-                                    Automate system maintenance with scheduled cleanup and registry scan tasks.
+                                    Automate system maintenance with scheduled cleanup.
                                 </p>
                                 <ul style="color: var(--text-secondary); font-size: 12px; line-height: 2; padding-left: 20px; margin-top: 8px;">
                                     <li><strong style="color: var(--accent-cyan);">Daily Cleanup:</strong> Runs automatically every day at 5:00 PM (configurable). Cleans all enabled categories from your Settings.</li>
-                                    <li><strong style="color: var(--accent-cyan);">Weekly Registry Scan:</strong> Automatically scans the registry every Sunday at 3:00 AM for issues.</li>
                                     <li><strong style="color: var(--accent-cyan);">Status:</strong> Shows when each task last ran and when it will run next.</li>
                                     <li><strong style="color: var(--accent-green);">Configuration:</strong> Adjust the cleanup time in Settings. Toggle auto-clean on/off.</li>
                                 </ul>
@@ -2602,7 +2498,7 @@
 
                 <div class="panel" style="margin-bottom: 16px;">
                     <div class="panel-header">
-                        <span class="panel-title">&#x2699; 10. Settings</span>
+                        <span class="panel-title">&#x2699; 9. Settings</span>
                     </div>
                     <div class="panel-body">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;">

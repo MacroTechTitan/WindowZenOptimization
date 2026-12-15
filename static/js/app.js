@@ -233,6 +233,10 @@ const App = {
     },
 
     showPage(pageName) {
+        // A page that no longer exists (an old #registry bookmark) opens the dashboard.
+        if (!document.getElementById(`page-${pageName}`) && document.getElementById('page-dashboard')) {
+            pageName = 'dashboard';
+        }
         this.currentPage = pageName;
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -253,7 +257,6 @@ const App = {
             this.refreshUndoLog();
         }
         if (pageName === 'system') this.refreshSystemInfo();
-        if (pageName === 'registry') this.refreshRegistry();
         if (pageName === 'scheduler') this.refreshScheduler();
         if (pageName === 'cleaner') this.refreshScanResults();
         if (pageName === 'settings') this.loadSettings();
@@ -394,7 +397,6 @@ const App = {
         setVal('scan-total', data.total_size_fmt || '0 B');
         setVal('scan-total-files', data.total_files || 0);
         setVal('last-scan-time', data.last_scan || 'Never');
-        setVal('scan-registry', data.registry_issues || 0);
 
         const cats = data.categories || {};
         let tempCount = 0, tempSize = 0, browserSize = 0, junkCount = 0;
@@ -880,59 +882,6 @@ const App = {
 
     takeBreak() {
         this.showNotification('Break logged! Stand up and stretch.');
-    },
-
-    async refreshRegistry() {
-        try {
-            const res = await fetch('/api/registry');
-            const data = await res.json();
-            const setVal = (id, val) => {
-                const el = document.getElementById(id);
-                if (el) el.textContent = val;
-            };
-            setVal('reg-orphaned', data.orphaned_keys);
-            setVal('reg-invalid', data.invalid_paths);
-            setVal('reg-startup', data.startup_items);
-            setVal('reg-issues', data.issues_found);
-
-            const list = document.getElementById('registry-entries');
-            if (list && data.entries && data.entries.length > 0) {
-                list.innerHTML = data.entries.map(e => `
-                    <div class="process-item">
-                        <span class="name" style="grid-column: span 1;">${e.path}</span>
-                        <span class="cpu">${e.type}</span>
-                        <span class="mem" style="color: ${e.risk === 'medium' ? 'var(--accent-yellow)' : 'var(--accent-green)'};">${e.risk}</span>
-                        <span class="cpu">${e.action || 'clean'}</span>
-                        <span class="mem" style="color: ${e.status === 'fixed' ? 'var(--accent-green)' : 'var(--accent-yellow)'};">${e.status || 'pending'}</span>
-                    </div>
-                `).join('');
-            }
-        } catch(e) {}
-    },
-
-    async scanRegistry() {
-        const btn = event.target;
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Scanning...'; }
-        try {
-            await fetch('/api/registry/scan', { method: 'POST' });
-            setTimeout(() => {
-                this.refreshRegistry();
-                this.refreshLogs();
-                if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Scan Registry'; }
-            }, 3000);
-        } catch(e) {
-            if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F50D; Scan Registry'; }
-        }
-    },
-
-    async fixRegistry() {
-        try {
-            await fetch('/api/registry/fix', { method: 'POST' });
-            await this.refreshRegistry();
-            this.showNotification('Registry issues fixed!');
-        } catch(e) {
-            this.showNotification('Failed to fix registry issues', 'error');
-        }
     },
 
     async checkBreak() {

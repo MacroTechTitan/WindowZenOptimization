@@ -9,7 +9,6 @@ from core.config import settings
 from core.util import log_activity, format_bytes
 from core import activity_log
 from cleaners.targets import get_active_targets, scan_target, clean_target
-from scanners.registry import scan_registry
 
 
 def run_system_scan():
@@ -219,11 +218,5 @@ def setup_scheduler():
     from scanners.malware import apply_auto_update
     apply_auto_update(scheduler, bool(settings.get("clamav_auto_update", False)))
 
-    scheduler.add_job(
-        scan_registry,
-        CronTrigger(day_of_week="sun", hour=3, minute=0),
-        id="registry_scan",
-        replace_existing=True,
-    )
-    log_activity("Scheduled weekly registry scan (Sunday 3:00 AM)", "SUCCESS")
+    # No weekly registry scan: registry scanning is not part of WindowZen.
 

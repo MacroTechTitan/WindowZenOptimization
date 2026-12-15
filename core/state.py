@@ -67,7 +67,9 @@ activity_data = {
     "last_break_time": datetime.now().isoformat(),
 }
 
-registry_data = {
+registry_data = {                 # registry scanning is not offered; see scanners/registry.py
+    "status": "not_available",
+    "message": "",
     "orphaned_keys": 0,
     "invalid_paths": 0,
     "startup_items": 0,

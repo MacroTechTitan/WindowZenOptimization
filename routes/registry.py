@@ -1,9 +1,10 @@
-"""Registry health endpoints: current state, background scan, and fix."""
-import threading
+"""Registry endpoints, kept only so older pages and scripts get an honest answer.
 
+Registry scanning is not part of WindowZen: every endpoint reports
+"not_available", with no findings, and changes nothing.
+"""
 from flask import Blueprint, jsonify
 
-from core.state import registry_data
 from scanners.registry import scan_registry, fix_registry
 
 bp = Blueprint("registry", __name__)
@@ -11,17 +12,15 @@ bp = Blueprint("registry", __name__)
 
 @bp.route("/api/registry")
 def api_registry():
-    return jsonify(registry_data)
+    return jsonify(scan_registry())
 
 
 @bp.route("/api/registry/scan", methods=["POST"])
 def api_registry_scan():
-    thread = threading.Thread(target=scan_registry, daemon=True)
-    thread.start()
-    return jsonify({"status": "scanning"})
+    return jsonify(scan_registry())
 
 
 @bp.route("/api/registry/fix", methods=["POST"])
 def api_registry_fix():
-    fixed_count = fix_registry()
-    return jsonify({"status": "fixed", "fixed_count": fixed_count, "remaining_issues": registry_data["issues_found"]})
+    state = dict(scan_registry(), fixed_count=fix_registry(), remaining_issues=0)
+    return jsonify(state)

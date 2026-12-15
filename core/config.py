@@ -27,6 +27,7 @@ DEFAULT_SETTINGS = {
     "clean_windows_update": False,
     "clean_windows_old": False,
     "clean_old_logs": True,
+    "clean_app_scratch": True,       # this app's own git-ignored .scratch (dev checkouts only)
     "clamav_auto_update": False,     # opt-in daily signature refresh (v1.5)
     "activity_tracking": True,
     "break_reminder_minutes": 40,

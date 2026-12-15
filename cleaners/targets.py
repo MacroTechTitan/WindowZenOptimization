@@ -17,8 +17,140 @@ import os
 import glob
 import subprocess
 
-from core.state import IS_WINDOWS, _WIN_NO_WINDOW
-from core.util import get_dir_size, log_activity
+from core.state import IS_WINDOWS, _WIN_NO_WINDOW, BASE_DIR
+from core.util import log_activity
+
+
+# ─── The app's own dev scratch folder ──────────────────────────
+# WindowZen's test runs write regenerable artifacts to <app root>/.scratch,
+# which .gitignore excludes. Only that one folder is ever matched — never a
+# folder that merely happens to be named "scratch" somewhere else on disk.
+APP_SCRATCH_DIR = ".scratch"
+
+
+def _is_link(path):
+    """Symlink OR junction. os.walk follows junctions on Windows (they are
+    not symlinks to os.path.islink), so both must be checked explicitly."""
+    try:
+        return os.path.islink(path) or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
+    except (OSError, ValueError):
+        return True     # cannot tell: treat as a link, i.e. do not enter it
+
+
+def _within(path, root):
+    """True when the resolved ``path`` is ``root`` or inside it."""
+    try:
+        path = os.path.normcase(os.path.realpath(path))
+        root = os.path.normcase(os.path.realpath(root))
+    except (OSError, ValueError):
+        return False
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _git(root, *args):
+    try:
+        return subprocess.run(["git", "-C", root, *args], capture_output=True,
+                              timeout=20, creationflags=_WIN_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def app_scratch_paths(root=None):
+    """Clearable parts of the app's own ``.scratch`` folder; [] when unsure.
+
+    Fails closed. Nothing is returned unless ALL of these hold:
+      * ``<root>/.scratch`` is a real directory, not a link or junction,
+        and resolves inside the app root;
+      * the app root is a git working tree and git is available, so the
+        next two checks can actually be made (an installed copy has neither
+        a .git nor a .scratch, so it simply has no such target);
+      * no file under it is tracked, and git confirms it is ignored. When
+        some files are tracked, only top-level folders that hold none and
+        that git confirms are ignored are returned, never .scratch itself,
+        and loose top-level files are left alone.
+    """
+    root = os.path.abspath(root or BASE_DIR)
+    scratch = os.path.join(root, APP_SCRATCH_DIR)
+    if not os.path.isdir(scratch) or _is_link(scratch) or not _within(scratch, root):
+        return []
+    if not os.path.exists(os.path.join(root, ".git")):
+        return []
+
+    def ignored(rel):
+        r = _git(root, "check-ignore", "-q", "--", rel)
+        return r is not None and r.returncode == 0
+
+    listed = _git(root, "ls-files", "-z", "--", APP_SCRATCH_DIR)
+    if listed is None or listed.returncode != 0:
+        return []
+    tracked = [t for t in listed.stdout.decode("utf-8", "replace").split("\0") if t]
+    if not tracked:
+        return [scratch] if ignored(APP_SCRATCH_DIR + "/") else []
+    blocked = {os.path.normcase(t.replace("\\", "/").split("/")[1])
+               for t in tracked if t.count("/") >= 1}
+    out = []
+    try:
+        names = sorted(os.listdir(scratch))
+    except OSError:
+        return []
+    for name in names:
+        p = os.path.join(scratch, name)
+        if os.path.normcase(name) in blocked or _is_link(p) or not os.path.isdir(p):
+            continue
+        if ignored(f"{APP_SCRATCH_DIR}/{name}/"):
+            out.append(p)
+    return out
+
+
+APP_SCRATCH_TARGET = {
+    "label": "WindowZen Test Scratch",
+    "description": "This app's own git-ignored .scratch test folder (source checkouts only) "
+                   "— regenerable test output",
+    "paths_fn": app_scratch_paths,
+    "setting": "clean_app_scratch",
+    "safe_level": "safe",
+    "result_note": "WindowZen's own git-ignored test output — permanently deleted; "
+                   "test runs recreate it as needed.",
+    # Every file and folder must resolve inside this root before removal.
+    "contain_in": lambda: BASE_DIR,
+}
+
+
+def walk_no_links(top):
+    """os.walk(topdown=False) that never enters a symlink or junction.
+
+    Links are left out of both dirnames and filenames, so a link inside a
+    target can neither lead the walk outside it nor be removed itself."""
+    try:
+        entries = list(os.scandir(top))
+    except OSError:
+        return
+    dirs, files = [], []
+    for e in entries:
+        if _is_link(e.path):
+            continue
+        try:
+            if e.is_dir(follow_symlinks=False):
+                dirs.append(e.name)
+            elif e.is_file(follow_symlinks=False):
+                files.append(e.name)
+        except OSError:
+            continue
+    for d in dirs:
+        yield from walk_no_links(os.path.join(top, d))
+    yield top, dirs, files
+
+
+def _tree_size(path):
+    count = size = 0
+    for dirpath, _dirs, files in walk_no_links(path):
+        for f in files:
+            try:
+                size += os.path.getsize(os.path.join(dirpath, f))
+                count += 1
+            except OSError:
+                pass
+    return count, size
 
 
 CLEAN_TARGETS = {
@@ -144,6 +276,7 @@ CLEAN_TARGETS = {
         "setting": "clean_windows_old",
         "safe_level": "caution",
     },
+    "app_scratch": APP_SCRATCH_TARGET,
 }
 
 LINUX_CLEAN_TARGETS = {
@@ -186,6 +319,7 @@ LINUX_CLEAN_TARGETS = {
         "setting": "clean_thumbnails",
         "safe_level": "safe",
     },
+    "app_scratch": APP_SCRATCH_TARGET,
 }
 
 
@@ -306,7 +440,7 @@ def scan_target(key, target):
                     except (OSError, PermissionError):
                         pass
         else:
-            count, size = get_dir_size(path)
+            count, size = _tree_size(path)
             total_count += count
             total_size += size
 
@@ -355,6 +489,8 @@ def clean_target(key, target, stats=None, on_progress=None):
     # per file would be ruinous on a %TEMP% tree with a million entries.
     allowlist = system_target_roots()
     refused = 0
+    contain_fn = target.get("contain_in")
+    contain_root = contain_fn() if contain_fn else None
 
     for path in paths:
         if not os.path.exists(path):
@@ -363,6 +499,10 @@ def clean_target(key, target, stats=None, on_progress=None):
         if not is_system_target_path(path, allowlist):
             log_activity(f"Clean refused — '{key}' pointed at {path}, which is not a "
                          f"declared system clean-target root. Nothing deleted.", "ERROR")
+            continue
+        if contain_root and (_is_link(path) or not _within(path, contain_root)):
+            log_activity(f"Clean refused — '{key}' root {path} is a link or resolves "
+                         f"outside {contain_root}. Nothing deleted.", "ERROR")
             continue
         if file_patterns:
             for pattern in file_patterns:
@@ -377,9 +517,14 @@ def clean_target(key, target, stats=None, on_progress=None):
                     except (OSError, PermissionError):
                         skipped += 1
         else:
-            for dirpath, dirnames, filenames in os.walk(path, topdown=False):
+            # Never enters a symlink or junction: os.walk would follow a
+            # junction out of the target and delete whatever it points at.
+            for dirpath, dirnames, filenames in walk_no_links(path):
                 for f in filenames:
                     fp = os.path.join(dirpath, f)
+                    if contain_root and not _within(fp, contain_root):
+                        refused += 1
+                        continue
                     try:
                         deleted, fsize = permanent_delete(fp, allowlist)
                         if deleted:
@@ -395,7 +540,8 @@ def clean_target(key, target, stats=None, on_progress=None):
                 for d in dirnames:
                     dp = os.path.join(dirpath, d)
                     try:
-                        if not is_system_target_path(dp, allowlist):
+                        if not is_system_target_path(dp, allowlist) or _is_link(dp) \
+                                or (contain_root and not _within(dp, contain_root)):
                             refused += 1
                             continue
                         if os.path.isdir(dp) and not os.listdir(dp):

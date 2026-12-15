@@ -433,7 +433,7 @@ const App = {
             recycle_bin: '&#x1F5D1;', thumbnails: '&#x1F5BC;', downloaded_program_files: '&#x1F4E5;',
             directx_shader_cache: '&#x1F3AE;', error_reports: '&#x26A0;', delivery_optimization: '&#x1F4E6;',
             defender_temp: '&#x1F6E1;', old_logs: '&#x1F4DD;', windows_update: '&#x1F504;',
-            windows_old: '&#x1F4BE;',
+            windows_old: '&#x1F4BE;', app_scratch: '&#x1F9EA;',
         };
 
         container.innerHTML = Object.entries(cats).map(([key, cat]) => {

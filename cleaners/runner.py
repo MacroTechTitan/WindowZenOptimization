@@ -139,8 +139,9 @@ def run_system_clean(scheduled=False):
             cleaning_status["results"].append({
                 "key": key, "label": target["label"], "count": count, "bytes": size,
                 "skipped": skipped, "destination": "permanent",
-                "note": ("Temporary/cache files — permanently deleted; apps and Windows "
-                         "recreate them as needed." if permanent else "Recycle Bin emptied."),
+                "note": (target.get("result_note") or (
+                    "Temporary/cache files — permanently deleted; apps and Windows "
+                    "recreate them as needed." if permanent else "Recycle Bin emptied.")),
             })
             activity_log.add_section(
                 op, target["label"], key=key, count=count, bytes_freed=size,
@@ -148,9 +149,10 @@ def run_system_clean(scheduled=False):
                 skipped=([{"path": target["label"],
                            "reason": f"{skipped} file(s) in use or access denied"}]
                          if skipped else None),
-                note=("Temporary/cache files — permanently deleted from an "
-                      "allowlisted system location; per-file paths are not listed."
-                      if permanent else "Recycle Bin emptied."))
+                note=(target.get("result_note") or (
+                    "Temporary/cache files — permanently deleted from an "
+                    "allowlisted system location; per-file paths are not listed."
+                    if permanent else "Recycle Bin emptied.")))
 
             if count > 0 or size > 0:
                 log_activity(f"  Removed {count} files ({format_bytes(size)})"

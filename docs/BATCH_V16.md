@@ -132,6 +132,90 @@ shared result panel, the v1.5 updater/network/service-audit/startup modules.
   (e.g. "boot time not available on this system").
 
 ================================================================================
+## 4. RESOURCE DIAGNOSTICS — "Why is my PC slow right now?"
+================================================================================
+A live diagnostics panel that detects the real, common causes of high memory /
+CPU / disk use and offers a REVERSIBLE, CONFIRMED fix for each. This is the
+differentiator: most cleaners clear temp files; this one explains WHY the
+machine is loaded right now and offers to address the actual cause.
+
+DOCTRINE FOR THIS WHOLE PANEL (non-negotiable):
+- Detect -> explain in plain language -> one-click apply, ONLY on an explicit
+  button press with a clear warning of what the fix does. NOTHING in this panel
+  runs silently or in a background/scheduled batch. No opt-in auto-run here —
+  every fix is user-initiated and confirmed, even the "safe" ones.
+- Every fix stores prior state, logs to the audit log, and is reversible (or, if
+  a fix cannot be auto-undone, say so plainly before applying).
+- Hard denylist of critical Windows/security services/processes stands; when a
+  detection is uncertain, report it, don't offer a one-click change.
+- Honest labels: it reports what Windows/the hardware reports and explains the
+  cause. No "speed up"/"boost" claims — the value is diagnosis + a real,
+  reversible fix.
+
+Detections + offered fixes (each a row in the panel; show the live measurement
+that triggered it, e.g. "vmmemWSL is using 12.4 GB"):
+
+1. WSL2 / vmmemWSL memory growth (the common dev-machine case):
+   - Detect: a WSL2 VM process (vmmemWSL / vmmem) holding a large share of RAM.
+   - Fix part A — write a memory cap to %USERPROFILE%\.wslconfig ([wsl2]
+     memory=, swap=), with user-chosen values and a sensible default based on
+     total RAM (e.g. cap at ~50-60% of physical RAM). If .wslconfig exists, SHOW
+     the current contents, back it up, and MERGE — never blind-overwrite. This
+     write alone is safe and reversible (restore the backup).
+   - Fix part B — apply it with `wsl --shutdown`. THIS IS THE DANGEROUS STEP:
+     it closes EVERYTHING running in every WSL distro instantly (unsaved work,
+     running containers, dev servers — no undo). It MUST be a separate, explicit
+     confirm with a verbatim warning: "This closes everything currently running
+     in WSL, including unsaved work and running containers. Save your work
+     first." Offer "write config only, I'll restart WSL myself" as the default,
+     safer path. NEVER run wsl --shutdown without this explicit confirm. NEVER in
+     a scheduled/background run.
+
+2. Docker Desktop VM memory (same engine as WSL2):
+   - Detect: Docker Desktop's WSL2 backend holding large RAM.
+   - Fix: same .wslconfig cap path as #1 (Docker uses the same wsl2 limits);
+     same dangerous-restart warning for applying it. Point the user at Docker
+     Desktop's own resource settings as the alternative.
+
+3. Runaway / leaking process (one process eating huge RAM):
+   - Detect: a single non-critical process above a high-RAM threshold.
+   - Fix: route through the EXISTING confirmed, denylisted end-task path —
+     "<process> is using X GB. End it?" Safe & reversible (relaunch the app).
+     Never offer to end a denylisted/critical/system process.
+
+4. Standby / cached memory filling RAM:
+   - Detect: large standby (cached) memory with low available.
+   - Fix: clear the standby list via the supported Windows mechanism. Safe —
+     the cache regenerates. Explain it's a cache, not a leak.
+
+5. SysMain (Superfetch) disk/CPU thrashing:
+   - Detect: SysMain high disk/CPU at idle.
+   - Fix: set the SysMain service to Manual (reversible, stores prior state) via
+     the existing v1.5 service-audit mechanism. Honest note: helps on some
+     machines (esp. HDD), neutral on others.
+
+6. Windows Search indexer (SearchIndexer) pegging disk/CPU:
+   - Detect: SearchIndexer sustained high disk/CPU.
+   - Fix: offer to pause indexing or rebuild the index via the supported
+     mechanism — reversible. Explain the tradeoff (search gets slower until it
+     re-indexes).
+
+7. Too many startup programs (high idle load / slow boot):
+   - Detect: large startup-item count / high measured startup impact.
+   - Fix: deep-link to the v1.5 Startup Manager (don't duplicate it) with the
+     heavy items pre-highlighted. Reversible there.
+
+8. Page file / low-RAM pressure:
+   - Detect: low physical RAM + heavy page-file use.
+   - REPORT ONLY. Explain what's happening and the options (add RAM, let Windows
+     manage the page file); do NOT auto-change page-file settings — too risky.
+
+Panel summary: a plain-language "here's what's loading your machine right now"
+list, each item with its live number, a one-line explanation, and (where one
+exists) a single confirmed, reversible fix button. If nothing notable is found,
+say so honestly — "no unusual resource pressure detected right now."
+
+================================================================================
 ## FINAL
 ================================================================================
 - version.json -> 1.6.0, build 160. Confirm installer name reads
@@ -145,6 +229,10 @@ shared result panel, the v1.5 updater/network/service-audit/startup modules.
 - Registry cleaner is still deliberately OUT. Fake AV is still OUT. No auto-block
   / auto-firewall in the TitanShield widget this batch (display + on-demand check
   only).
+- Resource Diagnostics (#4): `wsl --shutdown` and any other fix that closes
+  running work NEVER runs without its own explicit confirm, and NEVER in a
+  scheduled/background run. No fix in this panel is eligible for scheduled
+  maintenance. .wslconfig is backed up and merged, never blind-overwritten.
 - Final report: per-feature commit hashes, final route count, test + banned-word
   results, anything left report-only/stubbed (e.g. TitanShield feed absent,
   debloat tested dry-run only), and a v1.6.0 ready/not-ready verdict.

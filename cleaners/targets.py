@@ -19,6 +19,7 @@ import subprocess
 
 from core.state import IS_WINDOWS, _WIN_NO_WINDOW, BASE_DIR
 from core.util import log_activity
+from core.linksafe import is_link, walk_no_links, glob_no_links, tree_size
 
 
 # ─── The app's own dev scratch folder ──────────────────────────
@@ -28,13 +29,7 @@ from core.util import log_activity
 APP_SCRATCH_DIR = ".scratch"
 
 
-def _is_link(path):
-    """Symlink OR junction. os.walk follows junctions on Windows (they are
-    not symlinks to os.path.islink), so both must be checked explicitly."""
-    try:
-        return os.path.islink(path) or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
-    except (OSError, ValueError):
-        return True     # cannot tell: treat as a link, i.e. do not enter it
+_is_link = is_link
 
 
 def _within(path, root):
@@ -116,41 +111,7 @@ APP_SCRATCH_TARGET = {
 }
 
 
-def walk_no_links(top):
-    """os.walk(topdown=False) that never enters a symlink or junction.
-
-    Links are left out of both dirnames and filenames, so a link inside a
-    target can neither lead the walk outside it nor be removed itself."""
-    try:
-        entries = list(os.scandir(top))
-    except OSError:
-        return
-    dirs, files = [], []
-    for e in entries:
-        if _is_link(e.path):
-            continue
-        try:
-            if e.is_dir(follow_symlinks=False):
-                dirs.append(e.name)
-            elif e.is_file(follow_symlinks=False):
-                files.append(e.name)
-        except OSError:
-            continue
-    for d in dirs:
-        yield from walk_no_links(os.path.join(top, d))
-    yield top, dirs, files
-
-
-def _tree_size(path):
-    count = size = 0
-    for dirpath, _dirs, files in walk_no_links(path):
-        for f in files:
-            try:
-                size += os.path.getsize(os.path.join(dirpath, f))
-                count += 1
-            except OSError:
-                pass
-    return count, size
+_tree_size = tree_size
 
 
 CLEAN_TARGETS = {
@@ -432,7 +393,7 @@ def scan_target(key, target):
             continue
         if file_patterns:
             for pattern in file_patterns:
-                for match in glob.glob(os.path.join(path, "**", pattern), recursive=True):
+                for match in glob_no_links(path, pattern):
                     try:
                         if os.path.isfile(match):
                             total_size += os.path.getsize(match)
@@ -506,7 +467,7 @@ def clean_target(key, target, stats=None, on_progress=None):
             continue
         if file_patterns:
             for pattern in file_patterns:
-                for match in glob.glob(os.path.join(path, "**", pattern), recursive=True):
+                for match in glob_no_links(path, pattern):
                     try:
                         deleted, fsize = permanent_delete(match, allowlist)
                         if deleted:

@@ -1,11 +1,14 @@
 {
   "version": "1.5.1",
   "build": 151,
-  "release_date": "2026-12-15",
+  "release_date": "2026-12-17",
   "channel": "stable",
   "changelog": [
     "Removed the Registry page. Its scan showed made-up issues and its fix changed nothing; registry cleaning is not part of WindowZen",
-    "The weekly registry scan no longer runs. Startup entries in the registry are still managed, for real, in the Startup Manager"
+    "The weekly registry scan no longer runs. Startup entries in the registry are still managed, for real, in the Startup Manager",
+    "Safety fix: the System Cleaner, Deep Clean, Compute Caches and AI package-cache cleaning no longer follow folder links (junctions or symbolic links) inside a cleanup location, so they can never delete files outside it",
+    "The System Cleaner can clear WindowZen's own test folder (.scratch) when run from a source checkout. Files git tracks are never touched",
+    "The Macro Tech Titan link on the dashboard is no longer labelled \"Sponsored\". It is our own site, not a paid ad"
   ],
   "download_url": "https://windowzen.macrotechtitan.com/static/downloads/latest.zip",
   "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.5.1/MTT_InfiniteOptimizer_Setup_v1.5.1.exe",

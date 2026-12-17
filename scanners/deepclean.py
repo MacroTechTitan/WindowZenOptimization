@@ -6,6 +6,8 @@ separate apply phase in cleaners/deepclean.py.
 """
 import os
 import glob
+
+from core.linksafe import glob_no_links
 import subprocess
 from datetime import datetime, timedelta
 
@@ -782,7 +784,7 @@ def scan_target(key, target):
             if not os.path.isdir(base):
                 continue
             for pattern in target.get("file_patterns", []):
-                for match in glob.glob(os.path.join(base, "**", pattern), recursive=True):
+                for match in glob_no_links(base, pattern):
                     try:
                         if os.path.isfile(match):
                             entry["bytes"] += os.path.getsize(match)

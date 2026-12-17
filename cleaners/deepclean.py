@@ -72,6 +72,7 @@ from core import activity_log
 from core.state import IS_WINDOWS, _WIN_NO_WINDOW
 from core.util import log_activity, log_undo, format_bytes
 from core.safety import send_to_recycle_bin, guard_batch, check_deletable
+from core.linksafe import is_link, walk_no_links, glob_no_links, tree_size
 from scanners.deepclean import (
     DEEPCLEAN_TARGETS, recycle_bin_size, VOLUME_CACHES_KEY, SAGERUN_ID,
     cleanmgr_handler_present,
@@ -180,8 +181,21 @@ def permanent_delete(path, allowlist=None, stats=None):
             f"Refusing to permanently delete {path!r} — it is not inside any "
             f"declared Deep Clean permanent-delete root. User files must go "
             f"through core.safety.send_to_recycle_bin instead.")
-    if os.path.isfile(path) or os.path.islink(path):
-        fsize = os.path.getsize(path) if os.path.isfile(path) else 0
+    if is_link(path):
+        # A symlink or junction: remove the link itself, never what it points
+        # at. os.rmdir removes a folder link without entering it.
+        try:
+            if os.path.isdir(path):
+                os.rmdir(path)
+            else:
+                os.remove(path)
+        except OSError as e:
+            if stats is not None and _is_in_use(e):
+                stats["in_use"] = stats.get("in_use", 0) + 1
+            raise
+        return True, 0
+    if os.path.isfile(path):
+        fsize = os.path.getsize(path)
         try:
             os.remove(path)
         except OSError as e:
@@ -193,7 +207,10 @@ def permanent_delete(path, allowlist=None, stats=None):
         return True, fsize
     if os.path.isdir(path):
         freed = files = 0
-        for dirpath, dirnames, filenames in os.walk(path, topdown=False):
+        # Never enters a symlink or junction: os.walk does enter junctions
+        # and would delete whatever one points at. Links found inside are
+        # left in place, so their folder simply stays.
+        for dirpath, dirnames, filenames in walk_no_links(path):
             for f in filenames:
                 fp = os.path.join(dirpath, f)
                 try:
@@ -206,9 +223,7 @@ def permanent_delete(path, allowlist=None, stats=None):
             for d in dirnames:
                 dp = os.path.join(dirpath, d)
                 try:
-                    if os.path.islink(dp):
-                        os.remove(dp)
-                    else:
+                    if not is_link(dp):
                         os.rmdir(dp)
                 except OSError:
                     pass        # not empty: something inside was skipped
@@ -265,8 +280,7 @@ def _collect_paths(key, target):
             if not os.path.isdir(base):
                 continue
             for pattern in target.get("file_patterns", []):
-                out.extend(m for m in glob.glob(os.path.join(base, "**", pattern),
-                                                recursive=True) if os.path.isfile(m))
+                out.extend(glob_no_links(base, pattern))
         return out
 
     if mode == "tree":
@@ -305,13 +319,8 @@ def _bytes_of(paths):
         try:
             if os.path.isfile(p):
                 total += os.path.getsize(p)
-            elif os.path.isdir(p):
-                for dirpath, _, filenames in os.walk(p):
-                    for f in filenames:
-                        try:
-                            total += os.path.getsize(os.path.join(dirpath, f))
-                        except (OSError, PermissionError):
-                            pass
+            elif os.path.isdir(p) and not is_link(p):
+                total += tree_size(p)[1]
         except (OSError, PermissionError):
             pass
     return total

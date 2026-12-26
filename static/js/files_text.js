@@ -308,5 +308,116 @@
         },
     });
 
+    // ── #4 Text Tools (runs on this PC only) ─────────────────
+    const TEXT_HELP = {
+        email: 'Removes quoted replies, signatures and extra blank lines, and rejoins hard-wrapped lines.',
+        combine: 'Merges lists, removes duplicates (ignoring case) and drops addresses that are not valid. Add each list or CSV, then Run.',
+        case: 'Sentence and Title case also lower-case names and acronyms; check the result.',
+        dedupe: 'Keeps the first copy of each line, in order. Blank lines are kept.',
+        replace: 'Count matches first, then Run to replace them all.',
+        split: 'Shows the columns, or extracts one column. Rows with a different number of columns are reported, not guessed.',
+    };
+    onShow['tk-text'] = function () { this.tkTextTool(); };
+    add({
+        _tkSources: [],
+        tkTextTool() {
+            const tool = el('tk-tx-tool').value;
+            document.querySelectorAll('.tk-tx-opts').forEach(d => { d.hidden = d.dataset.tool !== tool; });
+            el('tk-tx-help').textContent = TEXT_HELP[tool] || '';
+        },
+        async tkTextLoad() {
+            const { status, data } = await this._aiwPost('/api/text/load', { path: el('tk-tx-path').value.trim() });
+            if (status !== 200) { this.showNotification(data.message, 'error'); return; }
+            el('tk-tx-in').value = data.text;
+            this._tkTextLoadedName = data.name;
+            this.showNotification(`Opened ${data.name}`, 'success');
+        },
+        tkTextAddSource() {
+            const text = el('tk-tx-in').value;
+            if (!text.trim()) { this.showNotification('Paste a list or open a file first', 'warn'); return; }
+            this._tkSources.push({ name: this._tkTextLoadedName || `Pasted list ${this._tkSources.length + 1}`, text });
+            this._tkTextLoadedName = null;
+            el('tk-tx-in').value = '';
+            this._tkTextSources();
+        },
+        tkTextRemoveSource(i) { this._tkSources.splice(i, 1); this._tkTextSources(); },
+        _tkTextSources() {
+            el('tk-tx-sources').innerHTML = this._tkSources.length
+                ? this._tkSources.map((s, i) => `${esc(s.name)} (${s.text.split('\n').filter(l => l.trim()).length} lines) <a href="#" onclick="App.tkTextRemoveSource(${i}); return false;">remove</a>`).join('<br>')
+                : 'No lists added yet. The text in the box above is used if you Run now.';
+        },
+        async tkTextCount() {
+            const { status, data } = await this._aiwPost('/api/text/find-replace', {
+                text: el('tk-tx-in').value, find: el('tk-tx-find').value, regex: el('tk-tx-regex').checked,
+                ignore_case: el('tk-tx-ricase').checked, apply: false });
+            el('tk-tx-summary').innerHTML = status === 200 ? this._aiwNote(`${data.matches.toLocaleString()} match(es). Nothing replaced yet.`) : fail(data);
+        },
+        async tkTextRun() {
+            const tool = el('tk-tx-tool').value, text = el('tk-tx-in').value;
+            const radio = document.querySelector('input[name="tk-tx-case"]:checked');
+            const calls = {
+                email: ['/api/text/email-clean', { text, strip_quotes: el('tk-tx-quotes').checked, strip_signature: el('tk-tx-sig').checked, join_wrapped: el('tk-tx-wrap').checked }],
+                combine: ['/api/text/combine', { sources: this._tkSources.length ? this._tkSources : [{ name: 'Pasted list', text }], keep_name: el('tk-tx-keepname').checked }],
+                case: ['/api/text/case', { text, mode: radio ? radio.value : 'upper' }],
+                dedupe: ['/api/text/dedupe', { text, trim: el('tk-tx-trim').checked, ignore_case: el('tk-tx-icase').checked }],
+                replace: ['/api/text/find-replace', { text, find: el('tk-tx-find').value, replace: el('tk-tx-repl').value, regex: el('tk-tx-regex').checked, ignore_case: el('tk-tx-ricase').checked, apply: true }],
+                split: ['/api/text/split', { text, delimiter: el('tk-tx-delim').value, column: el('tk-tx-col').value.trim(), header: el('tk-tx-header').checked }],
+            };
+            const [url, body] = calls[tool];
+            const { status, data: d } = await this._aiwPost(url, body);
+            const sum = el('tk-tx-summary');
+            if (status !== 200) { sum.innerHTML = fail(d); return; }
+            let out = d.result == null ? '' : d.result, note = '';
+            if (tool === 'email') {
+                const s = d.stats;
+                note = `Removed ${s.quoted_lines} quoted line(s)${s.reply_chain_removed ? ' (reply chain)' : ''}` +
+                    `${s.signature_removed ? ', the signature' : ''}${s.footer_lines ? `, ${s.footer_lines} "Sent from" line(s)` : ''}; rejoined ${s.lines_joined} wrapped line(s).`;
+            } else if (tool === 'combine') {
+                const s = d.summary;
+                out = d.csv;
+                note = `In: ${s.total_in.toLocaleString()} · Duplicates removed: ${s.duplicates_removed.toLocaleString()} · Invalid dropped: ${s.invalid_dropped.toLocaleString()} · Out: <strong>${s.total_out.toLocaleString()}</strong>` +
+                    (s.rows_without_email ? ` · ${s.rows_without_email} row(s) had no address` : '') +
+                    (d.invalid.length ? `<br>Not valid: <span class="mono">${d.invalid.slice(0, 20).map(esc).join(', ')}${d.invalid.length > 20 ? '…' : ''}</span>` : '') +
+                    (d.notes.length ? '<br>' + d.notes.map(esc).join('<br>') : '');
+                this._tkTextSaveName = 'combined-emails.csv';
+            } else if (tool === 'dedupe') {
+                note = `Removed ${d.removed.toLocaleString()} duplicate line(s); ${d.kept.toLocaleString()} unique line(s) kept.`;
+            } else if (tool === 'replace') {
+                note = `Replaced ${d.matches.toLocaleString()} match(es).`;
+            } else if (tool === 'split') {
+                note = `${d.row_count.toLocaleString()} row(s), up to ${d.columns} column(s).` +
+                    (d.ragged_count ? ` ${d.ragged_count} row(s) have a different number of columns (rows ${d.ragged_rows.slice(0, 10).join(', ')}${d.ragged_count > 10 ? '…' : ''}).` : '') +
+                    (d.column ? ` Extracted column ${d.column}${d.missing ? `; ${d.missing} row(s) did not have it` : ''}.` : '');
+                if (!d.column) {
+                    out = d.rows.map(r => r.join('\t')).join('\n');
+                    const cols = Array.from({ length: d.columns }, (_, i) => ({ label: String(i + 1), mono: true, html: r => esc(r[i] == null ? '' : r[i]) }));
+                    note += this._aiwTable(cols, d.rows.slice(0, 50)) + (d.row_count > 50 ? '<div class="aiw-sub">First 50 rows shown.</div>' : '');
+                }
+            }
+            if (tool !== 'combine') this._tkTextSaveName = tool === 'split' && !d.column ? 'columns.tsv' : 'result.txt';
+            sum.innerHTML = note ? this._aiwNote(note, 'ok') : '';
+            el('tk-tx-out').value = out;
+        },
+        tkTextReuse() {
+            const out = el('tk-tx-out').value;
+            if (!out) { this.showNotification('There is no result yet', 'warn'); return; }
+            el('tk-tx-in').value = out;
+        },
+        async tkTextSave() {
+            const text = el('tk-tx-out').value;
+            if (!text) { this.showNotification('There is no result to save yet', 'warn'); return; }
+            const filename = this._tkTextSaveName || 'result.txt';
+            const { status, data } = await this._aiwPost('/api/text/save', { text, filename });
+            if (status !== 200) { this.showNotification(data.message, 'error'); return; }
+            if (data.saved) { this.showNotification(`Saved to ${data.path}`, 'success'); return; }
+            if (data.available) return;                     // the user cancelled the Save dialog
+            const a = document.createElement('a');          // browser: a local download of the same text
+            a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+            a.download = filename;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        },
+    });
+
     // v1.7-sections
 })();

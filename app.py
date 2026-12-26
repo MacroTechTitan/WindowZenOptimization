@@ -160,6 +160,9 @@ app.register_blueprint(backup_bp)
 from routes.filetools import bp as filetools_bp
 app.register_blueprint(filetools_bp)
 
+from routes.texttools import bp as texttools_bp
+app.register_blueprint(texttools_bp)
+
 
 from core.email import RELEASES_URL
 

@@ -387,4 +387,78 @@
                     </div>
                 </div>
             </div>
+            <!-- TEXT TOOLS (v1.7 #4) — local only -->
+            <div class="page" id="page-tk-text">
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F4DD; Text Tools</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note ok"><strong>Runs on this PC only.</strong> Nothing you paste or open here is sent over the internet, uploaded or kept by the app. Safe for email lists.</div>
+                        <div class="tk-row">
+                            <label class="tk-check">Tool
+                                <select id="tk-tx-tool" class="tk-select" onchange="App.tkTextTool()">
+                                    <option value="email">Email text cleanup</option>
+                                    <option value="combine">Combine email lists (CSV)</option>
+                                    <option value="case">Change case</option>
+                                    <option value="dedupe">Remove duplicate lines</option>
+                                    <option value="replace">Find &amp; replace</option>
+                                    <option value="split">Split columns (CSV)</option>
+                                </select>
+                            </label>
+                            <span id="tk-tx-help" class="aiw-sub"></span>
+                        </div>
+                        <textarea id="tk-tx-in" class="tk-input" rows="10" placeholder="Paste text here, or open a file below" aria-label="Input text"></textarea>
+                        <div class="tk-row">
+                            <input id="tk-tx-path" class="tk-input" style="flex:1;min-width:240px;" placeholder="Text or CSV file (optional)" aria-label="Text or CSV file">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-tx-path','file')">Choose file&hellip;</button>
+                            <button class="btn btn-outline" onclick="App.tkTextLoad()">Open file</button>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="email">
+                            <label class="tk-check"><input type="checkbox" id="tk-tx-quotes" checked>Remove quoted replies (&gt; lines, &ldquo;On &hellip; wrote:&rdquo;)</label>
+                            <label class="tk-check"><input type="checkbox" id="tk-tx-sig" checked>Remove signature (after &ldquo;--&rdquo;) and &ldquo;Sent from&rdquo; lines</label>
+                            <label class="tk-check"><input type="checkbox" id="tk-tx-wrap" checked>Rejoin hard-wrapped lines</label>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="combine" hidden>
+                            <div class="tk-row">
+                                <button class="btn btn-outline" onclick="App.tkTextAddSource()">Add the text above as a list</button>
+                                <label class="tk-check"><input type="checkbox" id="tk-tx-keepname" checked>Keep names</label>
+                            </div>
+                            <div id="tk-tx-sources" class="aiw-sub"></div>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="case" hidden>
+                            <label class="tk-check"><input type="radio" name="tk-tx-case" value="upper" checked>UPPER</label>
+                            <label class="tk-check"><input type="radio" name="tk-tx-case" value="lower">lower</label>
+                            <label class="tk-check"><input type="radio" name="tk-tx-case" value="title">Title Case</label>
+                            <label class="tk-check"><input type="radio" name="tk-tx-case" value="sentence">Sentence case</label>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="dedupe" hidden>
+                            <label class="tk-check"><input type="checkbox" id="tk-tx-trim" checked>Ignore spaces at the start and end</label>
+                            <label class="tk-check"><input type="checkbox" id="tk-tx-icase">Ignore upper/lower case</label>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="replace" hidden>
+                            <div class="tk-row">
+                                <input id="tk-tx-find" class="tk-input" style="width:220px;" placeholder="Find" aria-label="Find">
+                                <input id="tk-tx-repl" class="tk-input" style="width:220px;" placeholder="Replace with" aria-label="Replace with">
+                                <label class="tk-check"><input type="checkbox" id="tk-tx-regex">Regular expression</label>
+                                <label class="tk-check"><input type="checkbox" id="tk-tx-ricase">Ignore case</label>
+                                <button class="btn btn-outline" onclick="App.tkTextCount()">Count matches</button>
+                            </div>
+                        </div>
+                        <div class="tk-tx-opts" data-tool="split" hidden>
+                            <div class="tk-row">
+                                <label class="tk-check">Delimiter <select id="tk-tx-delim" class="tk-select"><option value="comma">comma</option><option value="tab">tab</option><option value="semicolon">semicolon</option><option value="pipe">pipe |</option><option value="space">space</option></select></label>
+                                <input id="tk-tx-col" class="tk-input" style="width:200px;" placeholder="Extract column (number or header)" aria-label="Column to extract">
+                                <label class="tk-check"><input type="checkbox" id="tk-tx-header" checked>First row is a header</label>
+                            </div>
+                        </div>
+                        <div class="tk-row"><button class="btn btn-primary" onclick="App.tkTextRun()">Run</button></div>
+                        <div id="tk-tx-summary"></div>
+                        <textarea id="tk-tx-out" class="tk-input" rows="10" readonly placeholder="The result appears here" aria-label="Result"></textarea>
+                        <div class="tk-row">
+                            <button class="btn btn-outline" onclick="App.tkCopy(document.getElementById('tk-tx-out').value, 'Result copied')">Copy result</button>
+                            <button class="btn btn-outline" onclick="App.tkTextSave()">Save to file&hellip;</button>
+                            <button class="btn btn-outline" onclick="App.tkTextReuse()">Use result as input</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

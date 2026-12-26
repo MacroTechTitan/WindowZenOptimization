@@ -1,10 +1,12 @@
 # Autonomous Batch — v1.7 "Files, Backup & Text Tools"
 
-Build on the current shipped tree. A utilities-focused release: an embedded
-Maximus PDF viewer, a COPY-ONLY backup-to-NAS tool, four small file utilities,
-and a set of local text tools. Same doctrine as every prior batch: honest
-labels, reversible where possible, nothing destructive without explicit
-selection + confirm, no fabricated data, no magic-speedup claims.
+Build on the current shipped tree (v1.5.1 is live). A utilities-focused release:
+an embedded Maximus PDF viewer, a COPY-ONLY backup-to-NAS tool, four small file
+utilities, a set of local text tools, and two honesty/UX fixes carried in from
+real-world testing (System Protection helper + removing a fabricated Wellness
+input). Same doctrine as every prior batch: honest labels, reversible where
+possible, nothing destructive without explicit selection + confirm, no
+fabricated data, no magic-speedup claims.
 
 PREREQUISITE: builds on top of the current main/release tree (v1.5.x line; if
 v1.5.1 has shipped, build on it, else on v1.5.0 + the v1.5.1 fixes if present).
@@ -150,6 +152,45 @@ f) Column / CSV splitter: split a pasted delimited block into columns, or extrac
 All text tools are read-in/transform/output — no file deletion, no network.
 Keep them simple and honest; don't over-promise parsing of malformed input
 (report what it couldn't parse rather than guessing).
+
+================================================================================
+## 5. HONESTY & UX FIXES (carried in from real-world testing)
+================================================================================
+Two fixes found while using the app. Both small, both matter.
+
+a) System Protection detect + offer-to-enable (replaces a dead-end):
+   - Current behavior: when WindowZen tries to create a System Restore point and
+     Windows refuses (System Protection off, or not elevated), it shows "Nothing
+     was changed — a System Restore point could not be created" and only offers
+     "Continue without a restore point." That's a confusing wall.
+   - New behavior: DETECT why the restore point failed and offer a clear path:
+     * If System Protection is OFF for the system drive: offer a one-click "Turn
+       on System Protection" that runs the supported enable (Enable-ComputerRestore
+       for the drive) — this needs elevation, so it prompts for admin (UAC). After
+       enabling, retry the restore point.
+     * If the app simply isn't elevated: say so and offer "Restart WindowZen as
+       administrator."
+     * If Windows already made a restore point in the last 24h (rate limit):
+       explain that an existing recent restore point already covers this, and
+       continuing is fine.
+   - Keep the existing "Continue without a restore point" as the explicit opt-out.
+   - Honest, specific messages — tell the user which of the three it is, don't
+     show a generic failure. Needs elevation to enable Protection; handle the
+     decline cleanly. Log the action.
+   - NEVER disable System Protection, and never delete restore points here —
+     WindowZen depends on restore points for its own safety model.
+
+b) Remove invented "idle minutes" from the Wellness score (honesty bug):
+   - scanners/system.py update_wellness() (~line 321) adds RANDOM "idle minutes"
+     that feed the Wellness score — a fabricated value presented as real. This is
+     the same class of problem as the registry fabrication fixed in v1.5.1.
+   - Remove the random generation entirely. Either compute idle time from a REAL
+     source (actual system idle time via the Windows API, GetLastInputInfo) or
+     drop idle-minutes from the Wellness score and recompute the score from only
+     real, measured inputs. Do NOT present any randomly-generated or estimated
+     number as a measured one anywhere in the Wellness feature.
+   - Add a test asserting the Wellness score uses no random/fabricated inputs
+     (rigging random produces no change in the reported values).
 
 ================================================================================
 ## FINAL

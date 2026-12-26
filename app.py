@@ -157,6 +157,9 @@ app.register_blueprint(pdfviewer_bp)
 from routes.backup import bp as backup_bp
 app.register_blueprint(backup_bp)
 
+from routes.filetools import bp as filetools_bp
+app.register_blueprint(filetools_bp)
+
 
 from core.email import RELEASES_URL
 

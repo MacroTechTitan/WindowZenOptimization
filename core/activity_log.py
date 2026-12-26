@@ -97,6 +97,8 @@ OPERATION_LABELS = {
     "background_restore": "Background items restored",
     # v1.7
     "backup": "Backup (one-way copy)",
+    "rename": "Batch rename",
+    "shred": "Secure file shred",
 }
 
 # Where an item went, by the action the deleter reported.
@@ -108,6 +110,8 @@ DESTINATIONS = {
     "restored": "Original location",
     "changed": "Setting changed (reversible)",
     "copied": "Copied to the backup destination",
+    "renamed": "Renamed (undo available)",
+    "shredded": "Overwritten and permanently deleted",
 }
 
 

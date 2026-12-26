@@ -314,4 +314,77 @@
                     </div>
                 </div>
             </div>
+            <!-- FILE TOOLS (v1.7 #3) -->
+            <div class="page" id="page-tk-files">
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x270F; Batch Renamer</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Renames the files in one folder by a pattern. You see every old and new name before anything changes, an existing file is never overwritten, and the last rename can be undone. Hidden and system files are left alone unless you include them. Extensions are kept.</div>
+                        <div class="tk-row">
+                            <input id="tk-rn-folder" class="tk-input" style="flex:1;min-width:240px;" placeholder="Folder" aria-label="Folder to rename files in">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-rn-folder','folder')">Choose folder&hellip;</button>
+                        </div>
+                        <div class="tk-row">
+                            <input id="tk-rn-find" class="tk-input" style="width:160px;" placeholder="Find" aria-label="Find in name">
+                            <input id="tk-rn-replace" class="tk-input" style="width:160px;" placeholder="Replace with" aria-label="Replace with">
+                            <label class="tk-check"><input type="checkbox" id="tk-rn-matchcase">Match case</label>
+                            <input id="tk-rn-strip" class="tk-input" style="width:140px;" placeholder="Characters to strip" aria-label="Characters to strip">
+                        </div>
+                        <div class="tk-row">
+                            <input id="tk-rn-prefix" class="tk-input" style="width:140px;" placeholder="Add prefix" aria-label="Prefix">
+                            <input id="tk-rn-suffix" class="tk-input" style="width:140px;" placeholder="Add suffix" aria-label="Suffix">
+                            <label class="tk-check">Case <select id="tk-rn-case" class="tk-select"><option value="none">Keep</option><option value="lower">lower</option><option value="upper">UPPER</option><option value="title">Title</option></select></label>
+                        </div>
+                        <div class="tk-row">
+                            <label class="tk-check"><input type="checkbox" id="tk-rn-num">Number files</label>
+                            <select id="tk-rn-numpos" class="tk-select" aria-label="Number position"><option value="suffix">at the end</option><option value="prefix">at the start</option></select>
+                            <label class="tk-check">from <input type="number" id="tk-rn-start" class="tk-select" value="1" min="0" style="width:80px;"></label>
+                            <label class="tk-check">digits <input type="number" id="tk-rn-pad" class="tk-select" value="3" min="1" max="9" style="width:60px;"></label>
+                            <label class="tk-check">If a name is taken <select id="tk-rn-coll" class="tk-select"><option value="skip">skip that file</option><option value="number">add (2), (3)&hellip;</option></select></label>
+                            <label class="tk-check"><input type="checkbox" id="tk-rn-hidden">Include hidden/system files</label>
+                        </div>
+                        <div class="tk-row">
+                            <button class="btn btn-primary" onclick="App.tkRenamePreview()">Preview renames</button>
+                            <button class="btn btn-outline" id="tk-rn-undo-btn" onclick="App.tkRenameUndo()" hidden>Undo last rename</button>
+                        </div>
+                        <div id="tk-rn-result"></div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F4CA; What's Taking Space</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Report only: measures folder sizes and deletes nothing. To remove big files, use the <a href="#" onclick="App.showPage('largefiles'); return false;">Large File Finder</a>, which sends them to the Recycle Bin.</div>
+                        <div class="tk-row">
+                            <input id="tk-du-path" class="tk-input" style="flex:1;min-width:240px;" placeholder="Drive or folder, e.g. C:\ or D:\Projects" aria-label="Drive or folder to measure">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-du-path','folder')">Choose folder&hellip;</button>
+                            <button class="btn btn-primary" onclick="App.tkUsageScan()">Measure</button>
+                        </div>
+                        <div id="tk-du-result"></div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F4C1; Empty-Folder Cleaner</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note">Finds folders that hold nothing at all: no files and no folders with anything in them. Select the ones to remove. They go to the Recycle Bin after a System Restore point. Windows, program folders, cloud-synced folders and the folders directly in your user profile are never touched.</div>
+                        <div class="tk-row">
+                            <input id="tk-ef-path" class="tk-input" style="flex:1;min-width:240px;" placeholder="Folder to search" aria-label="Folder to search for empty folders">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-ef-path','folder')">Choose folder&hellip;</button>
+                            <button class="btn btn-primary" onclick="App.tkEmptyScan()">Find empty folders</button>
+                        </div>
+                        <div id="tk-ef-result"></div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F525; Secure File Shredder</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note bad"><strong>This permanently destroys the file. It cannot be recovered, and it does NOT go to the Recycle Bin.</strong> One file you choose at a time: it is overwritten with random data, then deleted. Files in Windows, program folders and cloud-synced folders are never shredded.</div>
+                        <div class="tk-row">
+                            <input id="tk-sh-path" class="tk-input" style="flex:1;min-width:240px;" placeholder="One file to shred" aria-label="File to shred">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-sh-path','file')">Choose file&hellip;</button>
+                            <button class="btn btn-danger" onclick="App.tkShredCheck()">Shred&hellip;</button>
+                        </div>
+                        <div id="tk-sh-result"></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

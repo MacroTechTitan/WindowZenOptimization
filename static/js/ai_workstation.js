@@ -35,13 +35,17 @@
         // status=restore_point_failed): ask once, then resend with the flag.
         async _aiwPostGuarded(url, body) {
             let r = await this._aiwPost(url, body);
-            if (r.status === 409 && r.data.status === 'restore_point_failed') {
-                if (!confirm(`A System Restore point could not be created:\n\n${r.data.message}\n\n` +
-                             `Nothing was removed. Continue WITHOUT a restore point? ` +
-                             `Items still go to the Recycle Bin.`)) {
+            // v1.7: say why (System Protection off / not elevated / recent
+            // point) and offer the fix; retry once protection is turned on.
+            for (let i = 0; i < 2 && r.status === 409 && r.data.status === 'restore_point_failed'; i++) {
+                const choice = this._rpResolve ? await this._rpResolve(r.data)
+                    : (confirm(`A System Restore point could not be created:\n\n${r.data.message}\n\n` +
+                               `Nothing was removed. Continue WITHOUT a restore point? ` +
+                               `Items still go to the Recycle Bin.`) ? 'continue' : 'cancel');
+                if (choice === 'cancel') {
                     return { status: 499, data: { status: 'cancelled', message: 'Cancelled — nothing was removed.' } };
                 }
-                r = await this._aiwPost(url, { ...body, proceed_without_restore_point: true });
+                r = await this._aiwPost(url, choice === 'continue' ? { ...body, proceed_without_restore_point: true } : body);
             }
             return r;
         },

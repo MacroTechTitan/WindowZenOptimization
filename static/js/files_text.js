@@ -265,8 +265,8 @@
                 return;
             }
             if (status === 409 && d.status === 'restore_point_failed') {
-                box.innerHTML = this.restorePointHelpHtml ? this.restorePointHelpHtml(d, 'App.tkEmptyRemoveNoRp()') :
-                    this._aiwNote(esc(d.message), 'warn');
+                box.innerHTML = this._aiwNote(`Nothing was removed. <button class="btn btn-outline btn-sm" onclick="App.tkEmptyRemoveNoRp()">Continue without a restore point</button>`, 'warn') + '<div id="tk-ef-rp"></div>';
+                this._rpHelp('tk-ef-rp', () => this.tkEmptyRemove({ ...opts, paths, again: true }), d);
                 this._tkEfPending = { ...opts, paths, again: true };
                 return;
             }
@@ -416,6 +416,72 @@
             a.download = filename;
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        },
+    });
+
+    // ── #5a System Protection helper (shared by every restore-point gate) ──
+    // Turns protection ON or restarts elevated; there is no "turn off".
+    const RP_TITLES = {
+        protection_off: 'System Protection is off',
+        not_admin: 'WindowZen is not running as administrator',
+        recent_exists: 'A recent restore point already covers this',
+        policy: 'System Restore is turned off by a policy',
+        unknown: 'Windows did not make a restore point',
+    };
+    add({
+        // Render the specific reason + fix buttons into #targetId. ``retry``
+        // re-runs the original action once protection has been turned on.
+        async _rpHelp(targetId, retry, data) {
+            const box = el(targetId);
+            if (!box) return;
+            this._rpRetry = retry || null;
+            let d = data && data.diagnosis;
+            if (!d) { try { d = await this._aiwGet('/api/system-protection/status'); } catch (_) { return; } }
+            const msg = (data && data.message) || d.message;
+            const buttons = [
+                d.can_enable ? `<button class="btn btn-primary btn-sm" onclick="App.spEnable()">Turn on System Protection</button>` : '',
+                d.can_relaunch ? `<button class="btn btn-outline btn-sm" onclick="App.spRelaunch()">Restart WindowZen as administrator</button>` : '',
+            ].join(' ');
+            box.innerHTML = this._aiwNote(`<strong>${esc(RP_TITLES[d.reason] || RP_TITLES.unknown)}.</strong> ${esc(msg)}` +
+                (buttons.trim() ? `<div class="tk-row">${buttons}</div>` : ''), d.reason === 'recent_exists' ? 'ok' : 'warn');
+        },
+        async _spEnableCall() {
+            const { status, data } = await this._aiwPost('/api/system-protection/enable', { confirm: true });
+            this.showNotification(data.message || 'System Protection was not changed', data.status === 'ok' ? 'success' : data.status === 'declined' ? 'info' : 'error');
+            return status === 200 && data.status === 'ok';
+        },
+        async _spRelaunchCall() {
+            const { data } = await this._aiwPost('/api/system-protection/relaunch-admin', { confirm: true });
+            this.showNotification(data.message || 'WindowZen did not restart', data.status === 'ok' ? 'success' : data.status === 'declined' ? 'info' : 'error');
+            return data.status === 'ok';
+        },
+        async spEnable() {
+            if (!confirm('Turn on System Protection for the Windows drive?\n\nWindows will ask for administrator permission. ' +
+                         'This only turns protection on; WindowZen never turns it off or deletes restore points.')) return;
+            if (await this._spEnableCall() && this._rpRetry) {
+                const retry = this._rpRetry;
+                this._rpRetry = null;
+                retry();
+            }
+        },
+        async spRelaunch() {
+            if (!confirm('Restart WindowZen as administrator?\n\nWindows will ask for permission. WindowZen closes and opens again; ' +
+                         'run the action again afterwards. Nothing has been changed yet.')) return;
+            await this._spRelaunchCall();
+        },
+        // Dialog-style gates (no panel to render into): 'retry' | 'continue' | 'cancel'.
+        async _rpResolve(data) {
+            let d = data.diagnosis;
+            if (!d) { try { d = await this._aiwGet('/api/system-protection/status'); } catch (_) { d = {}; } }
+            const msg = data.message || d.message || '';
+            const head = `A System Restore point could not be created.\n\n${msg}\n\n`;
+            if (d.can_enable && confirm(head + `Turn on System Protection for ${d.drive} now? Windows will ask for administrator permission.`)) {
+                if (await this._spEnableCall()) return 'retry';
+            } else if (!d.can_enable && d.can_relaunch && confirm(head + 'Restart WindowZen as administrator now? Nothing has been changed yet.')) {
+                await this._spRelaunchCall();
+                return 'cancel';
+            }
+            return confirm(head + 'Nothing was changed. Continue WITHOUT a restore point?') ? 'continue' : 'cancel';
         },
     });
 

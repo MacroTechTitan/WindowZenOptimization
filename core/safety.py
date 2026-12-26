@@ -13,7 +13,8 @@ hard guarantees the sprint spec requires of every destructive path:
                   would silently turn into a permanent delete) unless the
                   caller explicitly opted in for that action.
 3. RESTORE POINT— ``create_restore_point`` wraps Checkpoint-Computer and
-                  reports failure honestly so callers can require explicit
+                  reports failure honestly — with the specific reason from
+                  core.sysprotect — so callers can require explicit
                   confirmation before continuing without one.
 4. AUDIT        — helpers log through the existing ``log_activity`` with
                   before/after paths and bytes.
@@ -463,41 +464,51 @@ def send_to_recycle_bin(paths, allow_permanent=False, total_bytes=None, sizes=No
 
 
 # ─── System Restore point ──────────────────────────────────────
-def create_restore_point(description="MTT Optimizer — before batch clean"):
+def create_restore_point(description="MTT Optimizer — before batch clean", run=None):
     """Create a System Restore checkpoint before a destructive batch.
 
-    Returns {created, message, skipped_reason}. Callers MUST refuse to
+    Returns {created, message, reason, diagnosis}. On failure ``reason`` says
+    why (core.sysprotect: protection_off, not_admin, recent_exists, policy,
+    unknown) and ``message`` says what to do about it. Callers MUST refuse to
     proceed on failure unless the user explicitly confirmed going without
     one (``proceed_without_restore_point``).
+
+    Windows' once-a-day limit is a WARNING with exit code 0, not an error:
+    it is captured (-WarningVariable) and reported as exit code 3, so a
+    skipped restore point is never reported as created.
     """
-    out = {"created": False, "message": "", "description": description}
-    if not IS_WINDOWS:
+    from core import sysprotect
+    out = {"created": False, "message": "", "description": description, "reason": "", "diagnosis": None}
+    if not IS_WINDOWS and run is None:
         out["message"] = "Restore points are Windows-only; skipped in preview mode."
         return out
+    desc = description[:250].replace("'", "''")
+    script = (f"Checkpoint-Computer -Description '{desc}' -RestorePointType 'MODIFY_SETTINGS' "
+              "-WarningVariable wzw -WarningAction SilentlyContinue -ErrorAction Stop; "
+              "if ($wzw) { Write-Output ($wzw -join ' '); exit 3 }")
     try:
-        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-               "Checkpoint-Computer -Description "
-               f"'{description[:250]}' -RestorePointType 'MODIFY_SETTINGS'"]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
-                              creationflags=_WIN_NO_WINDOW)
+        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+        proc = (run or subprocess.run)(cmd, capture_output=True, text=True, timeout=180,
+                                       creationflags=_WIN_NO_WINDOW)
         if proc.returncode == 0:
             out["created"] = True
             out["message"] = "System Restore point created."
+            sysprotect.clear()
             log_activity(f"Restore point created: {description}", "SUCCESS")
-        else:
-            err = (proc.stderr or proc.stdout or "").strip().splitlines()
-            detail = err[0] if err else f"exit code {proc.returncode}"
-            out["message"] = (
-                f"Could not create a restore point: {detail}. This usually means "
-                f"the app is not running as Administrator, System Protection is "
-                f"off for this drive, or Windows already made one in the last 24h.")
-            log_activity(f"Restore point FAILED: {detail}", "WARN")
+            return out
+        text = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
+        detail = lines[0] if lines else f"exit code {proc.returncode}"
+        diag = sysprotect.diagnose(text, proc.returncode)
     except subprocess.TimeoutExpired:
-        out["message"] = "Restore point creation timed out after 180s."
-        log_activity("Restore point creation timed out", "WARN")
+        detail = "Windows did not answer within 180 seconds"
+        diag = sysprotect.diagnose("", None)
     except Exception as e:
-        out["message"] = f"Could not create a restore point: {e}"
-        log_activity(f"Restore point error: {e}", "WARN")
+        detail = str(e)
+        diag = sysprotect.diagnose(detail, None)
+    sysprotect.remember(diag, detail)
+    out.update(reason=diag["reason"], diagnosis=diag, message=sysprotect.message(diag, detail))
+    log_activity(f"Restore point not created ({diag['reason']}): {detail}", "WARN")
     return out
 
 
@@ -517,6 +528,8 @@ def guard_batch(paths, proceed_without_restore_point=False,
         "status": "restore_point_failed",
         "restore_point": rp,
         "message": rp["message"],
+        "reason": rp.get("reason", ""),
+        "diagnosis": rp.get("diagnosis"),
         "requires": "proceed_without_restore_point",
         "pending_items": len(paths),
     }

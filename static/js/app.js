@@ -2152,11 +2152,9 @@ const App = {
 
     async _deleteEmptyFolder(path) {
         if (!confirm(`Move this empty folder to the Recycle Bin?\n${path}\n\n${this.RECYCLE_NOTE}`)) return;
-        const res = await fetch('/api/cleaner/delete-empty-folders', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({paths:[path]})
-        }).then(r => r.json());
-        this.showNotification(res.deleted?.length ? 'Folder removed' : (res.errors?.[0]?.error || 'Remove failed'), res.deleted?.length ? 'success' : 'error');
+        // v1.7: the restore-point gate now explains why and offers the fix.
+        const res = (await this._aiwPostGuarded('/api/cleaner/delete-empty-folders', {paths:[path]})).data;
+        this.showNotification(res.deleted?.length ? 'Folder removed' : (res.message || res.errors?.[0]?.error || 'Remove failed'), res.deleted?.length ? 'success' : 'error');
         this.scanEmptyFolders();
         if (res.log_id) this.showCleanupResult('empty-folders-results');
     },
@@ -2166,11 +2164,8 @@ const App = {
         const paths = Array.from(cbs).map(c => c.value);
         if (!paths.length) { this.showNotification('No folders selected', 'info'); return; }
         if (!confirm(`Move ${paths.length} empty folder(s) to the Recycle Bin?\n\n${this.RECYCLE_NOTE}`)) return;
-        const res = await fetch('/api/cleaner/delete-empty-folders', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({paths})
-        }).then(r => r.json());
-        this.showNotification(`Removed ${res.deleted?.length || 0} folder(s)`, 'success');
+        const res = (await this._aiwPostGuarded('/api/cleaner/delete-empty-folders', {paths})).data;
+        this.showNotification(res.deleted ? `Removed ${res.deleted.length} folder(s)` : (res.message || 'Nothing was removed'), res.deleted?.length ? 'success' : 'info');
         this.scanEmptyFolders();
         if (res.log_id) this.showCleanupResult('empty-folders-results');
     },
@@ -3036,12 +3031,11 @@ const App = {
             let res = await send({});
             let d = await res.json();
 
-            if (res.status === 409 && d.status === 'restore_point_failed') {
-                if (!confirm(`A System Restore point could not be created:\n\n${d.message}\n\nNothing was cleared. Continue WITHOUT a restore point? Cache folders still go to the Recycle Bin.`)) {
-                    el.innerHTML = '';
-                    return;
-                }
-                res = await send({ proceed_without_restore_point: true });
+            for (let i = 0; i < 2 && res.status === 409 && d.status === 'restore_point_failed'; i++) {
+                const choice = this._rpResolve ? await this._rpResolve(d)
+                    : (confirm(`A System Restore point could not be created:\n\n${d.message}\n\nNothing was cleared. Continue WITHOUT a restore point? Cache folders still go to the Recycle Bin.`) ? 'continue' : 'cancel');
+                if (choice === 'cancel') { el.innerHTML = ''; return; }
+                res = await send(choice === 'continue' ? { proceed_without_restore_point: true } : {});
                 d = await res.json();
             }
 
@@ -3717,7 +3711,10 @@ const App = {
                         <div class="result-actions">
                             <button class="btn btn-danger btn-sm" onclick="App.optimizeWithoutRestorePoint()">Continue without a restore point</button>
                         </div>
+                        <div id="everything-rp-help"></div>
                     </div>`;
+                if (this._rpHelp) this._rpHelp('everything-rp-help',
+                    () => this.optimizeSelected({ ids: this._lastOptimizeIds, skipConfirm: true }));
                 this.showNotification('Optimize paused — no restore point', 'warn');
                 return;
             }
@@ -3914,10 +3911,12 @@ const App = {
                         Restore, but the files still go to the Recycle Bin where you can restore them
                         individually.
                     </div>
+                    <div id="review-rp-help" style="margin-top:10px;"></div>
                     <button class="btn btn-outline" style="margin-top:10px;" onclick="App.reviewProceedWithoutRestorePoint()">
                         Delete without a restore point
                     </button>
                 </div>`;
+            if (this._rpHelp) this._rpHelp('review-rp-help', () => this.reviewConfirm());
             return;
         }
         const done = state === 'created';
@@ -5078,7 +5077,12 @@ const App = {
                     will not be revertible from System Restore. Files still go to the Recycle Bin.
                 </div>
                 <button class="btn btn-outline" onclick="App.deepcleanForceWithoutRestorePoint()">Continue without a restore point</button>
+                <div id="deepclean-rp-help" style="margin-top:12px;"></div>
             </div>`;
+        if (this._rpHelp) this._rpHelp('deepclean-rp-help', () => {
+            document.getElementById('deepclean-results').style.display = 'none';
+            this.deepcleanReview({ skipConfirm: true });
+        });
         this.showNotification('Deep Clean stopped — restore point could not be created', 'warning');
     },
 

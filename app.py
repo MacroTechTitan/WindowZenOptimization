@@ -163,6 +163,9 @@ app.register_blueprint(filetools_bp)
 from routes.texttools import bp as texttools_bp
 app.register_blueprint(texttools_bp)
 
+from routes.sysprotect import bp as sysprotect_bp
+app.register_blueprint(sysprotect_bp)
+
 
 from core.email import RELEASES_URL
 

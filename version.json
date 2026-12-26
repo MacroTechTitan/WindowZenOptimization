@@ -1,17 +1,19 @@
 {
-  "version": "1.5.1",
-  "build": 151,
-  "release_date": "2026-12-17",
+  "version": "1.7.0",
+  "build": 170,
+  "release_date": "2026-12-25",
   "channel": "stable",
   "changelog": [
-    "Removed the Registry page. Its scan showed made-up issues and its fix changed nothing; registry cleaning is not part of WindowZen",
-    "The weekly registry scan no longer runs. Startup entries in the registry are still managed, for real, in the Startup Manager",
-    "Safety fix: the System Cleaner, Deep Clean, Compute Caches and AI package-cache cleaning no longer follow folder links (junctions or symbolic links) inside a cleanup location, so they can never delete files outside it",
-    "The System Cleaner can clear WindowZen's own test folder (.scratch) when run from a source checkout. Files git tracks are never touched",
-    "The Macro Tech Titan link on the dashboard is no longer labelled \"Sponsored\". It is our own site, not a paid ad"
+    "PDF Viewer: view, search, zoom, print and save a copy of a PDF inside the app, powered by Maximus PDF. Your file stays on this PC",
+    "Backup (one-way copy): copy a folder to another drive, folder or NAS. You see what will be copied first. It never deletes anything, here or at the destination. Optional schedule, off until you add it",
+    "File Tools: batch renamer with preview and undo, a What's Taking Space report, an empty-folder cleaner (Recycle Bin, after a restore point) and a secure shredder for single files you choose",
+    "Text Tools: clean up pasted email text, combine and de-duplicate email lists, change case, remove duplicate lines, find and replace, and split columns. All of it runs on this PC; nothing is sent anywhere",
+    "When a System Restore point cannot be made, the app now says why (System Protection off, not running as administrator, or a recent restore point already exists) and offers the fix: turn System Protection on or restart as administrator",
+    "Honesty fix: Windows' once-a-day restore point limit was reported as \"restore point created\". It is now reported as skipped, with the reason",
+    "Honesty fix: the Wellness score no longer uses made-up idle and active minutes. Both are now measured from Windows' last keyboard and mouse input"
   ],
   "download_url": "https://windowzen.macrotechtitan.com/static/downloads/latest.zip",
-  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.5.1/MTT_InfiniteOptimizer_Setup_v1.5.1.exe",
+  "installer_url": "https://github.com/MacroTechTitan/WindowZenOptimization/releases/download/v1.7.0/MTT_InfiniteOptimizer_Setup_v1.7.0.exe",
   "min_supported_version": "1.0.0",
   "update_server": "https://windowzen.macrotechtitan.com/updates/version.json"
 }

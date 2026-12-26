@@ -517,8 +517,12 @@ const App = {
             const el = document.getElementById(id);
             if (el) el.textContent = val;
         };
-        setVal('active-minutes', data.active_minutes);
-        setVal('idle-minutes', data.idle_minutes);
+        // Measured from Windows' last-input clock; null = could not be measured.
+        setVal('active-minutes', data.active_minutes == null ? '—' : data.active_minutes);
+        setVal('idle-minutes', data.idle_minutes == null ? '—' : data.idle_minutes);
+        setVal('wellness-source', data.measured
+            ? 'Active and idle time are measured from Windows\' last keyboard/mouse input while this app is open. Idle means no input for 2 minutes or more.'
+            : 'Active and idle time cannot be measured here, so the score uses only the breaks you took.');
         setVal('break-count', data.break_count);
 
         const gauge = document.getElementById('wellness-gauge');

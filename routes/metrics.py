@@ -78,7 +78,7 @@ def api_activity():
     if hour >= 18 or hour < 6:
         suggestions.append("Lower screen brightness in evening hours")
     suggestions.append(f"Take a break every {break_minutes} minutes")
-    if activity_data["active_minutes"] > 120:
+    if (activity_data.get("active_minutes") or 0) > 120:
         suggestions.append("You've been active for over 2 hours — consider stretching")
     if activity_data["wellness_score"] < 60:
         suggestions.append("Your wellness score is low — take a longer break")

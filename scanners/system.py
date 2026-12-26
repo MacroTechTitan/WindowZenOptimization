@@ -312,17 +312,61 @@ def get_system_metrics():
     }
 
 
-def update_wellness():
-    import random
-    now = datetime.now()
-    hour = now.hour
-    if 9 <= hour <= 17:
-        activity_data["active_minutes"] += 1
-        if random.random() < 0.1:
-            activity_data["idle_minutes"] += 1
-    activity_data["last_activity"] = now.isoformat()
-    active = activity_data["active_minutes"]
-    idle = activity_data["idle_minutes"]
-    breaks = activity_data["break_count"]
-    score = min(100, max(0, 85 - (active // 60) * 2 + breaks * 5 + (idle // 10)))
-    activity_data["wellness_score"] = score
+# ─── Wellness: measured inputs only ────────────────────────────
+# Active and idle time come from Windows' own last-input clock
+# (GetLastInputInfo: the last keyboard or mouse input). Nothing in the
+# Wellness score is random or estimated: where the clock cannot be read the
+# values are reported as unavailable (None), not guessed.
+IDLE_AFTER = 120       # seconds without input before time counts as idle
+MAX_GAP = 300          # longest stretch between two samples that is counted
+_clock = {"last": None, "active_s": 0.0, "idle_s": 0.0}
+
+
+def seconds_since_input():
+    """Seconds since the last keyboard/mouse input (Windows), or None."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import ctypes
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        now = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0      # both are 32-bit tick counts
+    except Exception:
+        return None
+
+
+def update_wellness(idle_source=None, clock=None):
+    """Advance the measured active/idle totals and recompute the score.
+
+    Only the time between two samples is counted (at most MAX_GAP, so a
+    sleeping PC or a closed window is not counted as either). Within it, the
+    part after IDLE_AFTER seconds without input is idle; the rest is active.
+    """
+    import time
+    idle_now = (idle_source or seconds_since_input)()
+    now = (clock or time.monotonic)()
+    last, _clock["last"] = _clock["last"], now
+    measured = idle_now is not None
+    if measured and last is not None:
+        elapsed = max(0.0, min(now - last, MAX_GAP))
+        idle_part = min(elapsed, max(0.0, idle_now - IDLE_AFTER))
+        _clock["idle_s"] += idle_part
+        _clock["active_s"] += elapsed - idle_part
+    activity_data["last_activity"] = datetime.now().isoformat()
+    activity_data["measured"] = measured
+    activity_data["idle_source"] = ("Windows last keyboard/mouse input" if measured else "unavailable")
+    activity_data["active_minutes"] = int(_clock["active_s"] // 60) if measured else None
+    activity_data["idle_minutes"] = int(_clock["idle_s"] // 60) if measured else None
+    breaks = activity_data["break_count"]            # counted when the user takes a break reminder
+    if measured:
+        score = 85 - (activity_data["active_minutes"] // 60) * 2 + breaks * 5 + activity_data["idle_minutes"] // 10
+    else:
+        score = 85 + breaks * 5
+    activity_data["wellness_score"] = min(100, max(0, score))

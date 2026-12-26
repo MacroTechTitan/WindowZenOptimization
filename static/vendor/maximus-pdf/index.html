@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Maximus PDF — a free, simple PDF viewer that prints. Your files never leave your device." />
+    <meta name="theme-color" content="#0b0e14" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <title>Maximus PDF</title>
+    <script type="module" crossorigin src="./assets/index-Cp3M_RNj.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BsVQaL7W.css">
+  </head>
+  <body>
+    <header class="bar" role="toolbar" aria-label="PDF tools">
+      <div class="bar__group">
+        <span class="brand">Maximus <b>PDF</b></span>
+        <button type="button" id="open" class="btn btn--primary" title="Open a PDF (Ctrl+O)">Open</button>
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden />
+      </div>
+      <div class="bar__group needs-doc" hidden>
+        <button type="button" id="prev" class="btn" aria-label="Previous page" title="Previous page">‹</button>
+        <label class="page">
+          <span class="sr">Page</span>
+          <input id="page" type="number" inputmode="numeric" min="1" value="1" aria-label="Page number" />
+          <span id="pages" aria-live="polite">/ 0</span>
+        </label>
+        <button type="button" id="next" class="btn" aria-label="Next page" title="Next page">›</button>
+      </div>
+      <div class="bar__group needs-doc" hidden>
+        <button type="button" id="zoom-out" class="btn" aria-label="Zoom out" title="Zoom out">−</button>
+        <select id="zoom" aria-label="Zoom">
+          <option value="page-width">Fit width</option>
+          <option value="page-fit">Fit page</option>
+          <option value="page-actual">Actual size</option>
+          <option value="0.5">50%</option>
+          <option value="0.75">75%</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value="1.5">150%</option>
+          <option value="2">200%</option>
+          <option value="3">300%</option>
+          <option value="custom" hidden disabled></option>
+        </select>
+        <button type="button" id="zoom-in" class="btn" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
+      <div class="bar__group bar__group--end needs-doc" hidden>
+        <button type="button" id="find-toggle" class="btn" aria-expanded="false" aria-controls="findbar" title="Search (Ctrl+F)">Search</button>
+        <button type="button" id="print" class="btn" title="Print (Ctrl+P)">Print</button>
+        <button type="button" id="download" class="btn" title="Save a copy">Save</button>
+      </div>
+    </header>
+
+    <div id="findbar" class="findbar" role="search" hidden>
+      <input id="find" type="search" placeholder="Search in document" aria-label="Search in document" />
+      <button type="button" id="find-prev" class="btn" aria-label="Previous match">↑</button>
+      <button type="button" id="find-next" class="btn" aria-label="Next match">↓</button>
+      <span id="find-status" class="findbar__status" aria-live="polite"></span>
+    </div>
+
+    <main id="stage" class="stage">
+      <section id="empty" class="empty">
+        <div class="empty__drop">
+          <h1>Open a PDF</h1>
+          <p>Drop a file here, or <button type="button" id="open-empty" class="link">choose one</button>.</p>
+          <p class="empty__note">Your file stays on this device. Nothing is uploaded.</p>
+        </div>
+        <footer class="empty__foot">
+          Free and open source ·
+          <a href="https://maximus.macrotechtitan.com" target="_blank" rel="noopener">Powered by Maximus.macrotechtitan.com</a>
+          · <a href="https://legal.macrotechtitan.com" target="_blank" rel="noopener">Legal</a>
+        </footer>
+      </section>
+      <div id="viewer-container" class="viewer-container" hidden tabindex="0" aria-label="Document">
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+      <div id="drop-hint" class="drop-hint" hidden>Drop to open</div>
+    </main>
+
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <dialog id="password-dialog" class="dialog">
+      <form method="dialog" id="password-form">
+        <h2 id="password-title">This PDF is password protected</h2>
+        <label>
+          Password
+          <input id="password" type="password" autocomplete="off" required />
+        </label>
+        <div class="dialog__actions">
+          <button type="button" id="password-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn--primary">Open</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="print-container" aria-hidden="true"></div>
+  </body>
+</html>

@@ -267,4 +267,26 @@
                     <div class="panel-body"><div id="tk-thermal"></div></div>
                 </div>
             </div>
+            <!-- PDF VIEWER (v1.7 #1) -->
+            <div class="page" id="page-tk-pdf">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-title">&#x1F4C4; PDF Viewer</span>
+                        <span class="aiw-sub">Powered by <a href="#" onclick="App.tkPdfVisit('https://maximus.macrotechtitan.com'); return false;">Maximus PDF (maximus.macrotechtitan.com)</a></span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="aiw-note">View, search, zoom, print and save a copy of a PDF. It does not edit or annotate PDFs. The file stays on this PC: nothing is uploaded.</div>
+                        <div id="tk-pdf-ready">
+                            <div class="tk-row">
+                                <input id="tk-pdf-path" class="tk-input" style="flex:1;min-width:240px;" placeholder="Path to a PDF file" aria-label="PDF file path">
+                                <button class="btn btn-outline" onclick="App.tkPick('tk-pdf-path','file')">Choose file&hellip;</button>
+                                <button class="btn btn-primary" onclick="App.tkPdfOpen()">Open</button>
+                            </div>
+                            <div id="tk-pdf-state" class="aiw-sub" role="status"></div>
+                            <iframe id="tk-pdf-frame" class="tk-pdf-frame" title="Maximus PDF viewer"></iframe>
+                        </div>
+                        <div id="tk-pdf-missing" hidden></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

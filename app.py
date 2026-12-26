@@ -150,6 +150,10 @@ app.register_blueprint(privacy_bp)
 from routes.maintenance import bp as maintenance_bp
 app.register_blueprint(maintenance_bp)
 
+# ─── v1.7 Files, Backup & Text Tools ──────────────────────────
+from routes.pdfviewer import bp as pdfviewer_bp
+app.register_blueprint(pdfviewer_bp)
+
 
 from core.email import RELEASES_URL
 

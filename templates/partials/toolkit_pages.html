@@ -289,4 +289,29 @@
                     </div>
                 </div>
             </div>
+            <!-- BACKUP (v1.7 #2) — one-way copy, never deletes -->
+            <div class="page" id="page-tk-backup">
+                <div class="panel">
+                    <div class="panel-header"><span class="panel-title">&#x1F4E6; Backup (one-way copy)</span></div>
+                    <div class="panel-body">
+                        <div class="aiw-note ok"><strong>Backup (one-way copy to another location or NAS).</strong> This copies your files to the destination. It never deletes anything, here or at the destination.</div>
+                        <div class="aiw-sub">New and changed files are copied. A file you delete from your folder stays in the backup. A file that is newer in the backup is not replaced. Uses Windows' own robocopy.</div>
+                        <div class="tk-row">
+                            <input id="tk-bk-source" class="tk-input" style="flex:1;min-width:240px;" placeholder="Folder to back up, e.g. C:\Users\you\Documents" aria-label="Folder to back up">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-bk-source','folder')">Choose folder&hellip;</button>
+                        </div>
+                        <div class="tk-row">
+                            <input id="tk-bk-dest" class="tk-input" style="flex:1;min-width:240px;" placeholder="Destination, e.g. \\NAS\share\backup or E:\Backup" aria-label="Backup destination">
+                            <button class="btn btn-outline" onclick="App.tkPick('tk-bk-dest','folder')">Choose folder&hellip;</button>
+                        </div>
+                        <div class="tk-row">
+                            <button class="btn btn-primary" onclick="App.tkBackupPreview()">Preview what will be copied</button>
+                            <button class="btn btn-outline" onclick="App.tkBackupSave()" title="Needed before Back up a folder can be added in Scheduled Maintenance">Save for scheduled backup</button>
+                        </div>
+                        <div id="tk-bk-preview"></div>
+                        <div id="tk-bk-job" role="status"></div>
+                        <div id="tk-bk-saved" class="aiw-sub"></div>
+                    </div>
+                </div>
+            </div>
             <!-- toolkit-pages -->

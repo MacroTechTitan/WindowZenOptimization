@@ -6,7 +6,8 @@ removing the schedule deletes the task.
 
 The task starts the installed app with ``--scheduled-maintenance <actions>``
 (see desktop_launcher.py), does the chosen actions without a window and exits.
-Only the three actions below can run; any other word is refused.
+Only the actions below can run; any other word is refused. "backup" is the
+v1.7 one-way copy (core/backup.py): it never deletes anything.
 
 It needs administrator rights, so it is only created for a copy under Program
 Files: a task with those rights must not start a file any program could replace.
@@ -32,6 +33,8 @@ ACTIONS = {
              "Never personal files."),
     "trim": ("Retrim SSDs", "Windows' own drive optimization. No files are deleted."),
     "bin": ("Empty the Recycle Bin", "Permanent: files in the Recycle Bin cannot be restored afterwards."),
+    "backup": ("Back up a folder (one-way copy)", "Copies the folder saved on the Backup page to its destination. "
+               "It never deletes anything, here or at the destination."),
 }
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -144,6 +147,10 @@ def create(actions, frequency, day, time, run=run_cmd, ps=run_powershell):
     why = unavailable()
     if why:
         return {"status": "error", "message": why}
+    if "backup" in actions:
+        from core import backup
+        if not backup.load_job():
+            return {"status": "error", "message": "Save a backup on the Backup page first, then schedule it."}
     try:
         xml = build_xml(actions, frequency, day, time, _sid(run), sys.executable)
     except ValueError as e:
@@ -195,6 +202,11 @@ def _bin():
     return r["status"] == "ok", r["message"]
 
 
+def _backup():
+    from core import backup
+    return backup.run_scheduled()
+
+
 def run(argument):
     """Entry point of the task. Returns the process exit code (0 = all done).
 
@@ -209,7 +221,7 @@ def run(argument):
     failed = 0
     for action in actions:
         try:
-            ok, message = {"temp": _temp, "trim": _trim, "bin": _bin}[action]()
+            ok, message = {"temp": _temp, "trim": _trim, "bin": _bin, "backup": _backup}[action]()
         except Exception as e:                # one failure must not stop the rest
             ok, message = False, f"{type(e).__name__}: {e}"
         failed += not ok

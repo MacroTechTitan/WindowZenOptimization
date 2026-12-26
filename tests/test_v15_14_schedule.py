@@ -22,7 +22,7 @@ def found(args="temp,trim"):
 
 class Definition(unittest.TestCase):
     def test_only_the_three_safe_actions(self):
-        self.assertEqual(set(m.ACTIONS), {"temp", "trim", "bin"})
+        self.assertEqual(set(m.ACTIONS), {"temp", "trim", "bin", "backup"})
         for bad in ("", "uninstall", "temp,services", "temp --x"):
             with self.assertRaises(ValueError):
                 m.parse_actions(bad)

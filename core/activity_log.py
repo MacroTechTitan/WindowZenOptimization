@@ -95,6 +95,8 @@ OPERATION_LABELS = {
     "retrim": "SSD retrim",
     "background_disable": "Background items disabled",
     "background_restore": "Background items restored",
+    # v1.7
+    "backup": "Backup (one-way copy)",
 }
 
 # Where an item went, by the action the deleter reported.
@@ -105,6 +107,7 @@ DESTINATIONS = {
     "quarantined": "Quarantine (restorable)",
     "restored": "Original location",
     "changed": "Setting changed (reversible)",
+    "copied": "Copied to the backup destination",
 }
 
 

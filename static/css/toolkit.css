@@ -35,3 +35,6 @@ textarea.tk-input { resize: vertical; }
 /* v1.7 What's Taking Space bars */
 .tk-du-bar { width: 160px; height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden; }
 .tk-du-bar span { display: block; height: 100%; background: var(--accent-cyan); }
+
+/* v1.7: the hidden attribute must win over .btn's display:inline-flex */
+#page-tk-pdf [hidden], #page-tk-files [hidden], #page-tk-text [hidden], #page-tk-backup [hidden] { display: none !important; }
